@@ -4,6 +4,8 @@ import { ArrowUpRight } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
 import { SEED_IMAGE_PATHS } from '../../data/seed';
 import { VisualArtwork } from '../../components/ui/VisualArtwork';
+import { EncryptedContactActions } from '../../components/ui/EncryptedContactActions';
+import { RevealSection, Tilt3DCard } from '../../components/motion/StudioMotionPrimitives';
 
 const PROCESS_STEPS = [
   {
@@ -62,96 +64,89 @@ export function AboutPage() {
             <p className="mt-6 max-w-2xl text-base leading-relaxed text-[#777B89] sm:text-lg">
               {siteSettings.aboutIntro}
             </p>
-            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#E9E9ED]">
-              <a
-                href={`mailto:${siteSettings.studioEmail}`}
-                className="font-mono-tech hover:text-[#9D8BFF]"
-              >
-                {siteSettings.studioEmail}
-              </a>
-              <span aria-hidden="true" className="text-white/20">·</span>
-              <a
-                href={`tel:${siteSettings.studioPhone.replace(/\s+/g, '')}`}
-                className="font-mono-tech hover:text-[#9D8BFF]"
-              >
-                {siteSettings.studioPhone}
-              </a>
-            </div>
+            <EncryptedContactActions variant="inline" />
           </div>
           <div className="lg:col-span-5">
-            <div className="aspect-[4/3] overflow-hidden rounded-2xl border border-white/10">
-              <VisualArtwork
-                imageUrl={SEED_IMAGE_PATHS.journalSystems}
-                visualKind="image"
-                alt="Architectural anodized aluminum and glass caustic study"
-                priority
-                className="h-full w-full"
-              />
-            </div>
+            <Tilt3DCard className="rounded-2xl" maxTilt={3.5}>
+              <div className="aspect-[4/3] overflow-hidden rounded-2xl border border-white/10">
+                <VisualArtwork
+                  imageUrl={SEED_IMAGE_PATHS.journalSystems}
+                  visualKind="image"
+                  alt="Architectural anodized aluminum and glass caustic study"
+                  priority
+                  className="h-full w-full"
+                />
+              </div>
+            </Tilt3DCard>
           </div>
         </header>
 
         {/* Philosophy & Creative Approach (Editorial Two-Column) */}
-        <section className="grid grid-cols-1 gap-12 border-b border-white/10 py-16 lg:grid-cols-12">
-          <div className="lg:col-span-6">
-            <p className="font-mono-tech text-xs uppercase tracking-widest text-[#777B89]">
-              Philosophy
-            </p>
-            <h2 className="mt-3 font-heading text-2xl font-semibold text-[#E9E9ED] sm:text-3xl">
-              Restraint as a creative amplifier
-            </h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-[#E9E9ED]/85 sm:text-base">
-              {siteSettings.aboutPhilosophy}
-            </p>
-          </div>
-          <div className="lg:col-span-6">
-            <p className="font-mono-tech text-xs uppercase tracking-widest text-[#777B89]">
-              Creative Approach
-            </p>
-            <h2 className="mt-3 font-heading text-2xl font-semibold text-[#E9E9ED] sm:text-3xl">
-              From prototype to resilient craft
-            </h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-[#E9E9ED]/85 sm:text-base">
-              {siteSettings.aboutApproach}
-            </p>
-          </div>
-        </section>
+        <RevealSection>
+          <section className="grid grid-cols-1 gap-12 border-b border-white/10 py-16 lg:grid-cols-12">
+            <div className="lg:col-span-6">
+              <p className="font-mono-tech text-xs uppercase tracking-widest text-[#777B89]">
+                Philosophy
+              </p>
+              <h2 className="mt-3 font-heading text-2xl font-semibold text-[#E9E9ED] sm:text-3xl">
+                Restraint as a creative amplifier
+              </h2>
+              <p className="mt-4 text-[15px] leading-relaxed text-[#E9E9ED]/85 sm:text-base">
+                {siteSettings.aboutPhilosophy}
+              </p>
+            </div>
+            <div className="lg:col-span-6">
+              <p className="font-mono-tech text-xs uppercase tracking-widest text-[#777B89]">
+                Creative Approach
+              </p>
+              <h2 className="mt-3 font-heading text-2xl font-semibold text-[#E9E9ED] sm:text-3xl">
+                From prototype to resilient craft
+              </h2>
+              <p className="mt-4 text-[15px] leading-relaxed text-[#E9E9ED]/85 sm:text-base">
+                {siteSettings.aboutApproach}
+              </p>
+            </div>
+          </section>
+        </RevealSection>
 
         {/* Disciplines */}
-        <section className="border-b border-white/10 py-16">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="font-mono-tech text-xs uppercase tracking-widest text-[#777B89]">
-                Disciplines
-              </p>
-              <h2 className="mt-2 font-heading text-3xl font-semibold text-[#E9E9ED]">
-                Eight Creative Pillars
-              </h2>
-            </div>
-            <Link
-              to="/studio"
-              className="text-sm font-semibold text-[#9D8BFF] hover:text-[#b1a2ff]"
-            >
-              Visit Studio Directory →
-            </Link>
-          </div>
-
-          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {departments.map((dept) => (
+        <RevealSection>
+          <section className="border-b border-white/10 py-16">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="font-mono-tech text-xs uppercase tracking-widest text-[#777B89]">
+                  Disciplines
+                </p>
+                <h2 className="mt-2 font-heading text-3xl font-semibold text-[#E9E9ED]">
+                  Eight Creative Pillars
+                </h2>
+              </div>
               <Link
-                key={dept.id}
-                to={dept.route}
-                className="rounded-xl border border-white/10 bg-[#11131B] p-5 transition-colors hover:border-white/25"
+                to="/studio"
+                className="text-sm font-semibold text-[#9D8BFF] hover:text-[#b1a2ff]"
               >
-                <span className="font-mono-tech text-xs text-[#9D8BFF]">{dept.number}</span>
-                <h3 className="mt-2 font-heading text-lg font-semibold text-[#E9E9ED]">
-                  {dept.name}
-                </h3>
-                <p className="mt-1.5 text-sm text-[#777B89]">{dept.tagline}</p>
+                Visit Studio Directory →
               </Link>
-            ))}
-          </div>
-        </section>
+            </div>
+
+            <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {departments.map((dept) => (
+                <Tilt3DCard key={dept.id} className="h-full rounded-xl" maxTilt={4}>
+                  <Link
+                    to={dept.route}
+                    className="flex h-full flex-col rounded-xl border border-white/10 bg-[#11131B] p-5 transition-colors hover:border-[#9D8BFF]/45"
+                  >
+                    <span className="font-mono-tech text-xs text-[#9D8BFF]">{dept.number}</span>
+                    <h3 className="mt-2 font-heading text-lg font-semibold text-[#E9E9ED]">
+                      {dept.name}
+                    </h3>
+                    <p className="mt-1.5 text-sm text-[#777B89]">{dept.tagline}</p>
+                  </Link>
+                </Tilt3DCard>
+              ))}
+            </div>
+          </section>
+        </RevealSection>
 
         {/* Working Process & Tools */}
         <section className="grid grid-cols-1 gap-12 border-b border-white/10 py-16 lg:grid-cols-12">
@@ -200,8 +195,9 @@ export function AboutPage() {
                 Interested in collaborating with Ryt_Nao?
               </h2>
               <p className="mt-2 text-sm text-[#777B89]">
-                Share your brief via our enquiry form or call {siteSettings.studioPhone} directly.
+                Share your brief via our enquiry form or connect via an encrypted channel.
               </p>
+              <EncryptedContactActions variant="inline" />
             </div>
             <Link
               to="/contact"

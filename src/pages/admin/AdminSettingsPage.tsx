@@ -1,5 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, RotateCcw, Save, Trash2, UserPlus } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  ExternalLink,
+  Link2,
+  Loader2,
+  Lock,
+  MessageCircle,
+  RotateCcw,
+  Save,
+  Trash2,
+  UserPlus,
+} from 'lucide-react';
 import { AdminShell } from '../../components/layout/AdminShell';
 import { useStudio } from '../../context/StudioContext';
 import {
@@ -15,6 +26,13 @@ import {
 } from '../../services/firestoreStudioService';
 import { AdminMember } from '../../types/studio';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import {
+  buildShareableEncryptedRelayUrl,
+  convertContactToWhatsAppUrl,
+  formatEncryptedFingerprint,
+  resolveStudioWhatsAppTarget,
+  sealContactChannel,
+} from '../../utils/encryptedContact';
 
 export function AdminSettingsPage() {
   const { db, adminUser, cloudSynced, pushToast, syncDefaultCatalog } = useStudio();
@@ -26,6 +44,7 @@ export function AdminSettingsPage() {
   const [positioning, setPositioning] = useState(s.positioning);
   const [studioEmail, setStudioEmail] = useState(s.studioEmail);
   const [studioPhone, setStudioPhone] = useState(s.studioPhone);
+  const [whatsappChannelUrl, setWhatsappChannelUrl] = useState(s.whatsappChannelUrl ?? '');
   const [studioLocation, setStudioLocation] = useState(s.studioLocation ?? '');
   const [contactAvailability, setContactAvailability] = useState(s.contactAvailability);
   const [aboutIntro, setAboutIntro] = useState(s.aboutIntro);
@@ -33,6 +52,61 @@ export function AdminSettingsPage() {
   const [aboutApproach, setAboutApproach] = useState(s.aboutApproach);
   const [brandError, setBrandError] = useState('');
   const [savingBrand, setSavingBrand] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState<'email' | 'whatsapp' | 'direct_wa' | null>(null);
+
+  const resolvedDirectWhatsAppUrl = useMemo(() => {
+    const target = resolveStudioWhatsAppTarget(studioPhone, whatsappChannelUrl);
+    return convertContactToWhatsAppUrl(target);
+  }, [studioPhone, whatsappChannelUrl]);
+
+  const handleCopyEncryptedInvite = async (kind: 'email' | 'whatsapp') => {
+    const rawValue =
+      kind === 'email'
+        ? studioEmail.trim()
+        : resolveStudioWhatsAppTarget(studioPhone, whatsappChannelUrl);
+    if (!rawValue) return;
+    const token = sealContactChannel(rawValue, kind);
+    const shareUrl = buildShareableEncryptedRelayUrl(window.location.origin, token);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedInvite(kind);
+      pushToast({
+        tone: 'success',
+        title:
+          kind === 'email'
+            ? 'Encrypted Email Link Copied'
+            : 'Encrypted WhatsApp Channel Link Copied',
+        description: `Fingerprint ${formatEncryptedFingerprint(token)} ready to share.`,
+      });
+      window.setTimeout(() => setCopiedInvite(null), 2200);
+    } catch {
+      pushToast({
+        tone: 'error',
+        title: 'Clipboard Unavailable',
+        description: 'Copy permission was blocked by the browser.',
+      });
+    }
+  };
+
+  const handleCopyDirectWhatsAppUrl = async () => {
+    if (!resolvedDirectWhatsAppUrl) return;
+    try {
+      await navigator.clipboard.writeText(resolvedDirectWhatsAppUrl);
+      setCopiedInvite('direct_wa');
+      pushToast({
+        tone: 'success',
+        title: 'Direct WhatsApp Link Copied',
+        description: 'Direct open WhatsApp channel URL copied to clipboard.',
+      });
+      window.setTimeout(() => setCopiedInvite(null), 2200);
+    } catch {
+      pushToast({
+        tone: 'error',
+        title: 'Clipboard Unavailable',
+        description: 'Copy permission was blocked by the browser.',
+      });
+    }
+  };
 
   // Team Delegation State
   const [memberUid, setMemberUid] = useState('');
@@ -54,6 +128,7 @@ export function AdminSettingsPage() {
       setPositioning(s.positioning);
       setStudioEmail(s.studioEmail);
       setStudioPhone(s.studioPhone);
+      setWhatsappChannelUrl(s.whatsappChannelUrl ?? '');
       setStudioLocation(s.studioLocation ?? '');
       setContactAvailability(s.contactAvailability);
       setAboutIntro(s.aboutIntro);
@@ -73,6 +148,7 @@ export function AdminSettingsPage() {
       positioning,
       studioEmail,
       studioPhone,
+      whatsappChannelUrl,
       studioLocation,
       contactAvailability,
       aboutIntro,
@@ -212,7 +288,7 @@ export function AdminSettingsPage() {
             </div>
             <div>
               <label htmlFor="set-phone" className="block text-xs text-[#777B89]">
-                Studio Phone / Direct Line
+                Studio Contact No (Auto-Converted to WhatsApp)
               </label>
               <input
                 id="set-phone"
@@ -221,6 +297,116 @@ export function AdminSettingsPage() {
                 onChange={(e) => setStudioPhone(e.target.value)}
                 className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
               />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="set-whatsapp-url" className="block text-xs text-[#777B89]">
+              WhatsApp Group / Channel Invite URL (Optional Override)
+            </label>
+            <input
+              id="set-whatsapp-url"
+              type="url"
+              value={whatsappChannelUrl}
+              onChange={(e) => setWhatsappChannelUrl(e.target.value)}
+              placeholder="https://chat.whatsapp.com/... or https://whatsapp.com/channel/..."
+              className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 font-mono-tech text-xs text-[#E9E9ED] placeholder:text-[#777B89]/60"
+            />
+            <p className="mt-1 text-[11px] text-[#777B89]">
+              Leave blank to automatically convert the studio contact number into a direct{' '}
+              <span className="font-mono-tech text-[#5FC99A]">wa.me</span> open channel link.
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-white/10 bg-[#08090D] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] uppercase tracking-wider text-[#9D8BFF]">
+                <Lock className="h-3 w-3" aria-hidden="true" />
+                <span>WhatsApp &amp; Encrypted Connect Links</span>
+              </p>
+              <span className="text-[11px] text-[#777B89]">
+                Hides plaintext coordinates from public view
+              </span>
+            </div>
+
+            {resolvedDirectWhatsAppUrl && (
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#5FC99A]/25 bg-[#11131B] px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] uppercase tracking-wider text-[#777B89]">
+                    Active Direct WhatsApp Channel URL
+                  </p>
+                  <p
+                    data-testid="admin-resolved-whatsapp-url"
+                    className="truncate font-mono-tech text-xs text-[#5FC99A]"
+                  >
+                    {resolvedDirectWhatsAppUrl}
+                  </p>
+                </div>
+                <a
+                  href={resolvedDirectWhatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="admin-open-direct-whatsapp"
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-[#5FC99A] px-2.5 text-[11px] font-semibold text-[#08090D] hover:bg-[#7ad8ad]"
+                >
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  <span>Open</span>
+                </a>
+              </div>
+            )}
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                data-testid="admin-copy-encrypted-email-link"
+                onClick={() => handleCopyEncryptedInvite('email')}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/12 bg-[#11131B] px-3 py-1.5 text-xs text-[#E9E9ED] transition-colors hover:border-[#9D8BFF]"
+              >
+                {copiedInvite === 'email' ? (
+                  <Check className="h-3.5 w-3.5 text-[#5FC99A]" aria-hidden="true" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5 text-[#9D8BFF]" aria-hidden="true" />
+                )}
+                <span>
+                  {copiedInvite === 'email' ? 'Copied Email Link' : 'Copy Encrypted Email Link'}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="admin-copy-encrypted-whatsapp-link"
+                onClick={() => handleCopyEncryptedInvite('whatsapp')}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/12 bg-[#11131B] px-3 py-1.5 text-xs text-[#E9E9ED] transition-colors hover:border-[#5FC99A]"
+              >
+                {copiedInvite === 'whatsapp' ? (
+                  <Check className="h-3.5 w-3.5 text-[#5FC99A]" aria-hidden="true" />
+                ) : (
+                  <MessageCircle className="h-3.5 w-3.5 text-[#5FC99A]" aria-hidden="true" />
+                )}
+                <span>
+                  {copiedInvite === 'whatsapp'
+                    ? 'Copied Sealed WA Link'
+                    : 'Copy Sealed WhatsApp Link'}
+                </span>
+              </button>
+              {resolvedDirectWhatsAppUrl && (
+                <button
+                  type="button"
+                  data-testid="admin-copy-direct-whatsapp-url"
+                  onClick={handleCopyDirectWhatsAppUrl}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/12 bg-[#11131B] px-3 py-1.5 text-xs text-[#E9E9ED] transition-colors hover:border-[#5FC99A]"
+                >
+                  {copiedInvite === 'direct_wa' ? (
+                    <Check className="h-3.5 w-3.5 text-[#5FC99A]" aria-hidden="true" />
+                  ) : (
+                    <Link2 className="h-3.5 w-3.5 text-[#5FC99A]" aria-hidden="true" />
+                  )}
+                  <span>
+                    {copiedInvite === 'direct_wa'
+                      ? 'Copied Direct URL'
+                      : 'Copy Direct WhatsApp URL'}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
 

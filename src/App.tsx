@@ -4,11 +4,13 @@
  */
 
 import React, { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useOutlet } from 'react-router-dom';
+import { AnimatePresence } from 'motion/react';
 import { StudioProvider } from './context/StudioContext';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { ToastViewport } from './components/ui/ToastViewport';
 import { PublicShell } from './components/layout/PublicShell';
+import { PageTransition } from './components/motion/StudioMotionPrimitives';
 
 import { HomePage } from './pages/public/HomePage';
 import { AboutPage } from './pages/public/AboutPage';
@@ -21,11 +23,13 @@ import { PlaygroundPage } from './pages/public/PlaygroundPage';
 import { JournalPage } from './pages/public/JournalPage';
 import { ArticleDetailPage } from './pages/public/ArticleDetailPage';
 import { ContactPage } from './pages/public/ContactPage';
+import { PayPage } from './pages/public/PayPage';
 import { NotFoundPage } from './pages/public/NotFoundPage';
 
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminEnquiriesPage } from './pages/admin/AdminEnquiriesPage';
+import { AdminPaymentsPage } from './pages/admin/AdminPaymentsPage';
 import { AdminProjectsPage } from './pages/admin/AdminProjectsPage';
 import { AdminProjectEditorPage } from './pages/admin/AdminProjectEditorPage';
 import { AdminAssetsPage } from './pages/admin/AdminAssetsPage';
@@ -42,10 +46,17 @@ function ScrollToTop() {
   return null;
 }
 
-function PublicRoute({ children }: { children: React.ReactNode }) {
+function PublicLayout() {
+  const location = useLocation();
+  const outlet = useOutlet();
+
   return (
     <PublicShell>
-      <ErrorBoundary>{children}</ErrorBoundary>
+      <AnimatePresence mode="wait">
+        <PageTransition key={location.pathname}>
+          <ErrorBoundary key={location.pathname}>{outlet}</ErrorBoundary>
+        </PageTransition>
+      </AnimatePresence>
     </PublicShell>
   );
 }
@@ -58,156 +69,38 @@ export default function App() {
           <ScrollToTop />
           <Routes>
             {/* Public Exhibition & Laboratory Routes */}
-            <Route
-              path="/"
-              element={
-                <PublicRoute>
-                  <HomePage />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/about"
-              element={
-                <PublicRoute>
-                  <AboutPage />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/works"
-              element={
-                <PublicRoute>
-                  <WorksPage />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/works/:slug"
-              element={
-                <PublicRoute>
-                  <ProjectDetailPage />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/studio"
-              element={
-                <PublicRoute>
-                  <StudioPage />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/studio/web"
-              element={
-                <PublicRoute>
-                  <DepartmentPage departmentId="web" />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/studio/apps"
-              element={
-                <PublicRoute>
-                  <DepartmentPage departmentId="apps" />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/studio/games"
-              element={
-                <PublicRoute>
-                  <DepartmentPage departmentId="games" />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/studio/digital-art"
-              element={
-                <PublicRoute>
-                  <DepartmentPage departmentId="digital-art" />
-                </PublicRoute>
-              }
-            />
-            <Route path="/studio/art" element={<Navigate to="/studio/digital-art" replace />} />
-            <Route
-              path="/studio/3d"
-              element={
-                <PublicRoute>
-                  <DepartmentPage departmentId="3d" />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/studio/ar"
-              element={
-                <PublicRoute>
-                  <DepartmentPage departmentId="ar" />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/studio/books"
-              element={
-                <PublicRoute>
-                  <DepartmentPage departmentId="books" />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/studio/ai"
-              element={
-                <PublicRoute>
-                  <DepartmentPage departmentId="ai" />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/studio/assets"
-              element={
-                <PublicRoute>
-                  <AssetLibraryPage />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/playground"
-              element={
-                <PublicRoute>
-                  <PlaygroundPage />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/journal"
-              element={
-                <PublicRoute>
-                  <JournalPage />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/journal/:slug"
-              element={
-                <PublicRoute>
-                  <ArticleDetailPage />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/contact"
-              element={
-                <PublicRoute>
-                  <ContactPage />
-                </PublicRoute>
-              }
-            />
+            <Route element={<PublicLayout />}>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/about" element={<AboutPage />} />
+              <Route path="/works" element={<WorksPage />} />
+              <Route path="/works/:slug" element={<ProjectDetailPage />} />
+              <Route path="/studio" element={<StudioPage />} />
+              <Route path="/studio/web" element={<DepartmentPage departmentId="web" />} />
+              <Route path="/studio/apps" element={<DepartmentPage departmentId="apps" />} />
+              <Route path="/studio/games" element={<DepartmentPage departmentId="games" />} />
+              <Route
+                path="/studio/digital-art"
+                element={<DepartmentPage departmentId="digital-art" />}
+              />
+              <Route path="/studio/art" element={<Navigate to="/studio/digital-art" replace />} />
+              <Route path="/studio/3d" element={<DepartmentPage departmentId="3d" />} />
+              <Route path="/studio/ar" element={<DepartmentPage departmentId="ar" />} />
+              <Route path="/studio/books" element={<DepartmentPage departmentId="books" />} />
+              <Route path="/studio/ai" element={<DepartmentPage departmentId="ai" />} />
+              <Route path="/studio/assets" element={<AssetLibraryPage />} />
+              <Route path="/playground" element={<PlaygroundPage />} />
+              <Route path="/journal" element={<JournalPage />} />
+              <Route path="/journal/:slug" element={<ArticleDetailPage />} />
+              <Route path="/contact" element={<ContactPage />} />
+              <Route path="/pay" element={<PayPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
 
             {/* Private Control Room (Firebase Google Authenticated) */}
             <Route path="/admin/login" element={<AdminLoginPage />} />
             <Route path="/admin" element={<AdminDashboardPage />} />
             <Route path="/admin/enquiries" element={<AdminEnquiriesPage />} />
+            <Route path="/admin/payments" element={<AdminPaymentsPage />} />
             <Route path="/admin/projects" element={<AdminProjectsPage />} />
             <Route path="/admin/projects/new" element={<AdminProjectEditorPage />} />
             <Route path="/admin/projects/:id/edit" element={<AdminProjectEditorPage />} />
@@ -216,16 +109,6 @@ export default function App() {
             <Route path="/admin/publications" element={<AdminPublicationsPage />} />
             <Route path="/admin/homepage" element={<AdminHomepagePage />} />
             <Route path="/admin/settings" element={<AdminSettingsPage />} />
-
-            {/* Fallback 404 */}
-            <Route
-              path="*"
-              element={
-                <PublicRoute>
-                  <NotFoundPage />
-                </PublicRoute>
-              }
-            />
           </Routes>
           <ToastViewport />
         </BrowserRouter>

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Package } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
 import { VisualArtwork } from '../../components/ui/VisualArtwork';
+import { StaggerGrid, StaggerItem, Tilt3DCard } from '../../components/motion/StudioMotionPrimitives';
 
 export function StudioPage() {
   const { db } = useStudio();
@@ -38,59 +39,61 @@ export function StudioPage() {
         </header>
 
         {/* 8 Department Cards */}
-        <section className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2">
+        <StaggerGrid className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2">
           {db.departments.map((dept) => {
             const deptProjects = publishedProjects.filter((p) => p.departmentId === dept.id);
             return (
-              <article
-                key={dept.id}
-                className="group overflow-hidden rounded-2xl border border-white/10 bg-[#11131B] transition-colors hover:border-white/25"
-              >
-                <Link to={dept.route} className="grid h-full grid-cols-1 sm:grid-cols-12">
-                  <div className="aspect-[16/10] sm:col-span-5 sm:aspect-auto">
-                    <VisualArtwork
-                      visualKind={dept.visualKind}
-                      alt={`${dept.name} visual direction`}
-                      accentHex={dept.accentHex}
-                      className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
-                    />
-                  </div>
-                  <div className="flex flex-col justify-between p-6 sm:col-span-7">
-                    <div>
-                      <div className="flex items-center justify-between text-xs text-[#777B89]">
-                        <span className="font-mono-tech text-[#9D8BFF]">
-                          Department {dept.number}
-                        </span>
-                        <span className="tabular-nums">
-                          {deptProjects.length} {deptProjects.length === 1 ? 'project' : 'projects'}
-                        </span>
+              <StaggerItem key={dept.id}>
+                <Tilt3DCard className="h-full rounded-2xl" maxTilt={3.5}>
+                  <article className="group h-full overflow-hidden rounded-2xl border border-white/10 bg-[#11131B] transition-colors hover:border-[#9D8BFF]/45">
+                    <Link to={dept.route} className="grid h-full grid-cols-1 sm:grid-cols-12">
+                      <div className="aspect-[16/10] overflow-hidden sm:col-span-5 sm:aspect-auto">
+                        <VisualArtwork
+                          visualKind={dept.visualKind}
+                          alt={`${dept.name} visual direction`}
+                          accentHex={dept.accentHex}
+                          className="h-full w-full transition-transform duration-500 group-hover:scale-[1.04]"
+                        />
                       </div>
-                      <h2 className="mt-3 font-heading text-2xl font-semibold text-[#E9E9ED] group-hover:text-[#9D8BFF]">
-                        {dept.name}
-                      </h2>
-                      <p className="mt-2.5 text-sm leading-relaxed text-[#777B89]">
-                        {dept.tagline}
-                      </p>
-                      <p className="mt-3 text-xs text-[#777B89]">
-                        Direction: {dept.artworkDirection}
-                      </p>
-                    </div>
+                      <div className="flex flex-col justify-between p-6 sm:col-span-7">
+                        <div>
+                          <div className="flex items-center justify-between text-xs text-[#777B89]">
+                            <span className="font-mono-tech text-[#9D8BFF]">
+                              Department {dept.number}
+                            </span>
+                            <span className="tabular-nums">
+                              {deptProjects.length}{' '}
+                              {deptProjects.length === 1 ? 'project' : 'projects'}
+                            </span>
+                          </div>
+                          <h2 className="mt-3 font-heading text-2xl font-semibold text-[#E9E9ED] transition-colors group-hover:text-[#9D8BFF]">
+                            {dept.name}
+                          </h2>
+                          <p className="mt-2.5 text-sm leading-relaxed text-[#777B89]">
+                            {dept.tagline}
+                          </p>
+                          <p className="mt-3 text-xs text-[#777B89]">
+                            Direction: {dept.artworkDirection}
+                          </p>
+                        </div>
 
-                    <div className="mt-6 flex items-center justify-between border-t border-white/8 pt-4 text-xs">
-                      <span className="font-mono-tech text-[#777B89]">
-                        {dept.tools.slice(0, 3).join(' · ')}
-                      </span>
-                      <ArrowUpRight
-                        className="h-4 w-4 shrink-0 text-[#E9E9ED] group-hover:text-[#9D8BFF]"
-                        aria-hidden="true"
-                      />
-                    </div>
-                  </div>
-                </Link>
-              </article>
+                        <div className="mt-6 flex items-center justify-between border-t border-white/8 pt-4 text-xs">
+                          <span className="font-mono-tech text-[#777B89]">
+                            {dept.tools.slice(0, 3).join(' · ')}
+                          </span>
+                          <ArrowUpRight
+                            className="h-4 w-4 shrink-0 text-[#E9E9ED] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#9D8BFF]"
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </div>
+                    </Link>
+                  </article>
+                </Tilt3DCard>
+              </StaggerItem>
             );
           })}
-        </section>
+        </StaggerGrid>
       </div>
     </div>
   );

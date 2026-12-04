@@ -6,6 +6,7 @@ import {
   FolderKanban,
   Home,
   Inbox,
+  Landmark,
   LayoutDashboard,
   Layers,
   Loader2,
@@ -23,6 +24,7 @@ import { BrandLogo } from '../ui/BrandLogo';
 const ADMIN_NAV = [
   { label: 'Dashboard', to: '/admin', icon: LayoutDashboard, end: true },
   { label: 'Enquiries', to: '/admin/enquiries', icon: Inbox, end: false },
+  { label: 'Payments', to: '/admin/payments', icon: Landmark, end: false },
   { label: 'Projects', to: '/admin/projects', icon: FolderKanban, end: false },
   { label: 'Assets', to: '/admin/assets', icon: Package, end: false },
   { label: 'Categories', to: '/admin/categories', icon: Tag, end: false },
@@ -63,6 +65,9 @@ export function AdminShell({
   }
 
   const newEnquiryCount = db.enquiries.filter((e) => e.status === 'new').length;
+  const awaitingSettlementCount = db.payments.filter(
+    (p) => p.status === 'awaiting_settlement',
+  ).length;
 
   const handleLogout = async () => {
     await logoutAdmin();
@@ -94,7 +99,12 @@ export function AdminShell({
         <nav aria-label="Control Room navigation" className="flex-1 space-y-1 p-4">
           {ADMIN_NAV.map((item) => {
             const Icon = item.icon;
-            const showBadge = item.to === '/admin/enquiries' && newEnquiryCount > 0;
+            const badgeCount =
+              item.to === '/admin/enquiries'
+                ? newEnquiryCount
+                : item.to === '/admin/payments'
+                  ? awaitingSettlementCount
+                  : 0;
             return (
               <NavLink
                 key={item.to}
@@ -112,9 +122,9 @@ export function AdminShell({
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{item.label}</span>
                 </span>
-                {showBadge && (
+                {badgeCount > 0 && (
                   <span className="rounded-md bg-[#9D8BFF]/20 px-2 py-0.5 font-mono-tech text-[11px] font-semibold text-[#9D8BFF]">
-                    {newEnquiryCount}
+                    {badgeCount}
                   </span>
                 )}
               </NavLink>
@@ -164,7 +174,12 @@ export function AdminShell({
             <nav className="flex-1 space-y-1 p-4">
               {ADMIN_NAV.map((item) => {
                 const Icon = item.icon;
-                const showBadge = item.to === '/admin/enquiries' && newEnquiryCount > 0;
+                const badgeCount =
+                  item.to === '/admin/enquiries'
+                    ? newEnquiryCount
+                    : item.to === '/admin/payments'
+                      ? awaitingSettlementCount
+                      : 0;
                 return (
                   <NavLink
                     key={item.to}
@@ -180,9 +195,9 @@ export function AdminShell({
                       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>{item.label}</span>
                     </span>
-                    {showBadge && (
+                    {badgeCount > 0 && (
                       <span className="rounded-md bg-[#9D8BFF]/20 px-2 py-0.5 font-mono-tech text-[11px] font-semibold text-[#9D8BFF]">
-                        {newEnquiryCount}
+                        {badgeCount}
                       </span>
                     )}
                   </NavLink>

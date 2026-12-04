@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowUp, Menu, X } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
 import { BrandLogo } from '../ui/BrandLogo';
+import { EncryptedContactActions } from '../ui/EncryptedContactActions';
+import { ScrollProgressRail } from '../motion/StudioMotionPrimitives';
 
 const NAV_ITEMS = [
   { label: 'WORKS', to: '/works' },
@@ -15,6 +18,7 @@ const NAV_ITEMS = [
 export function PublicShell({ children }: { children: React.ReactNode }) {
   const { db } = useStudio();
   const location = useLocation();
+  const shouldReduceMotion = useReducedMotion();
   const [scrolled, setScrolled] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -59,6 +63,8 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#08090D] text-[#E9E9ED]">
+      <ScrollProgressRail />
+
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#9D8BFF] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#08090D]"
@@ -89,13 +95,26 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
                 to={item.to}
                 className={({ isActive }) =>
                   `relative whitespace-nowrap shrink-0 py-2 font-mono-tech text-xs tracking-[0.12em] transition-colors ${
-                    isActive
-                      ? 'text-[#E9E9ED] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#9D8BFF]'
-                      : 'text-[#777B89] hover:text-[#E9E9ED]'
+                    isActive ? 'text-[#E9E9ED]' : 'text-[#777B89] hover:text-[#E9E9ED]'
                   }`
                 }
               >
-                {item.label}
+                {({ isActive }) => (
+                  <>
+                    <span>{item.label}</span>
+                    {isActive && (
+                      <motion.span
+                        layoutId="public-nav-indicator"
+                        transition={
+                          shouldReduceMotion
+                            ? { duration: 0 }
+                            : { type: 'spring', stiffness: 420, damping: 34 }
+                        }
+                        className="absolute inset-x-0 bottom-0 h-[2px] bg-[#9D8BFF]"
+                      />
+                    )}
+                  </>
+                )}
               </NavLink>
             ))}
           </nav>
@@ -103,7 +122,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-3 shrink-0">
             <Link
               to="/contact"
-              className="hidden min-h-11 items-center rounded-[10px] bg-[#9D8BFF] px-5 py-2.5 text-xs font-semibold tracking-wider text-[#08090D] transition-colors hover:bg-[#b1a2ff] whitespace-nowrap shrink-0 lg:inline-flex"
+              className="hidden min-h-11 items-center rounded-[10px] bg-[#9D8BFF] px-5 py-2.5 text-xs font-semibold tracking-wider text-[#08090D] transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#b1a2ff] whitespace-nowrap shrink-0 lg:inline-flex"
             >
               LET&apos;S TALK
             </Link>
@@ -124,68 +143,80 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Mobile Full-Height Navigation Drawer */}
-      {drawerOpen && (
-        <div
-          id="mobile-navigation-drawer"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Mobile navigation"
-          className="fixed inset-0 z-50 flex flex-col justify-between bg-[#08090D] px-6 py-6 lg:hidden"
-        >
-          <div className="flex items-center justify-between">
-            <Link to="/" onClick={() => setDrawerOpen(false)}>
-              <BrandLogo />
-            </Link>
-            <button
-              ref={closeButtonRef}
-              type="button"
-              onClick={() => {
-                setDrawerOpen(false);
-                menuButtonRef.current?.focus();
-              }}
-              aria-label="Close navigation menu"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-white/12 bg-[#11131B] text-[#E9E9ED]"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
-          </div>
-
-          <nav aria-label="Mobile links" className="my-auto flex flex-col gap-3">
-            {NAV_ITEMS.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                onClick={() => setDrawerOpen(false)}
-                className={({ isActive }) =>
-                  `flex min-h-12 items-center justify-between border-b border-white/8 py-3 font-display text-2xl font-semibold tracking-tight ${
-                    isActive ? 'text-[#9D8BFF]' : 'text-[#E9E9ED]'
-                  }`
-                }
+      <AnimatePresence>
+        {drawerOpen && (
+          <motion.div
+            id="mobile-navigation-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -10 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed inset-0 z-50 flex flex-col justify-between bg-[#08090D] px-6 py-6 lg:hidden"
+          >
+            <div className="flex items-center justify-between">
+              <Link to="/" onClick={() => setDrawerOpen(false)}>
+                <BrandLogo />
+              </Link>
+              <button
+                ref={closeButtonRef}
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  menuButtonRef.current?.focus();
+                }}
+                aria-label="Close navigation menu"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-white/12 bg-[#11131B] text-[#E9E9ED]"
               >
-                <span>{item.label}</span>
-              </NavLink>
-            ))}
-            <Link
-              to="/contact"
-              onClick={() => setDrawerOpen(false)}
-              className="mt-4 inline-flex min-h-12 items-center justify-center rounded-xl bg-[#9D8BFF] px-6 py-3 font-display text-sm font-semibold tracking-wider text-[#08090D]"
-            >
-              LET&apos;S TALK
-            </Link>
-          </nav>
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
 
-          <div className="flex items-center justify-between border-t border-white/10 pt-4 text-xs text-[#777B89]">
-            <span>{db.siteSettings.tagline}</span>
-            <Link
-              to="/admin/login"
-              onClick={() => setDrawerOpen(false)}
-              className="font-mono-tech text-[#9D8BFF] underline underline-offset-4"
-            >
-              Control Room
-            </Link>
-          </div>
-        </div>
-      )}
+            <nav aria-label="Mobile links" className="my-auto flex flex-col gap-3">
+              {NAV_ITEMS.map((item, idx) => (
+                <motion.div
+                  key={item.to}
+                  initial={shouldReduceMotion ? false : { opacity: 0, x: -12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: shouldReduceMotion ? 0 : idx * 0.04, duration: 0.25 }}
+                >
+                  <NavLink
+                    to={item.to}
+                    onClick={() => setDrawerOpen(false)}
+                    className={({ isActive }) =>
+                      `flex min-h-12 items-center justify-between border-b border-white/8 py-3 font-display text-2xl font-semibold tracking-tight ${
+                        isActive ? 'text-[#9D8BFF]' : 'text-[#E9E9ED]'
+                      }`
+                    }
+                  >
+                    <span>{item.label}</span>
+                  </NavLink>
+                </motion.div>
+              ))}
+              <Link
+                to="/contact"
+                onClick={() => setDrawerOpen(false)}
+                className="mt-4 inline-flex min-h-12 items-center justify-center rounded-xl bg-[#9D8BFF] px-6 py-3 font-display text-sm font-semibold tracking-wider text-[#08090D]"
+              >
+                LET&apos;S TALK
+              </Link>
+            </nav>
+
+            <div className="flex items-center justify-between border-t border-white/10 pt-4 text-xs text-[#777B89]">
+              <span>{db.siteSettings.tagline}</span>
+              <Link
+                to="/admin/login"
+                onClick={() => setDrawerOpen(false)}
+                className="font-mono-tech text-[#9D8BFF] underline underline-offset-4"
+              >
+                Control Room
+              </Link>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <main id="main-content" className="flex-1 pt-20">
         {children}
@@ -200,21 +231,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
                 {db.siteSettings.tagline} {db.siteSettings.positioning} crafting websites,
                 applications, interactive worlds, 3D systems, and digital publications.
               </p>
-              <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#E9E9ED]">
-                <a
-                  href={`mailto:${db.siteSettings.studioEmail}`}
-                  className="font-mono-tech transition-colors hover:text-[#9D8BFF]"
-                >
-                  {db.siteSettings.studioEmail}
-                </a>
-                <span aria-hidden="true" className="text-white/20">·</span>
-                <a
-                  href={`tel:${db.siteSettings.studioPhone.replace(/\s+/g, '')}`}
-                  className="font-mono-tech transition-colors hover:text-[#9D8BFF]"
-                >
-                  {db.siteSettings.studioPhone}
-                </a>
-              </div>
+              <EncryptedContactActions variant="footer" />
             </div>
 
             <div className="md:col-span-2">
@@ -280,6 +297,11 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
                 <li>
                   <Link to="/contact" className="hover:text-[#E9E9ED]">
                     Contact
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/pay" className="hover:text-[#9D8BFF]">
+                    Payments / Settle
                   </Link>
                 </li>
                 <li>

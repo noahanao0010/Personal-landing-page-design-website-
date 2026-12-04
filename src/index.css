@@ -38,12 +38,34 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
+
+    .ryt-marquee-track {
+      animation: none !important;
+    }
   }
 
   :focus-visible {
     outline: 2px solid #9d8bff;
     outline-offset: 2px;
   }
+}
+
+@keyframes ryt-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.ryt-marquee-track {
+  animation: ryt-marquee 38s linear infinite;
+  will-change: transform;
+}
+
+.ryt-marquee-track:hover {
+  animation-play-state: paused;
 }
 
 .font-display {

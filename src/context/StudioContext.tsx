@@ -19,6 +19,7 @@ import {
   Department,
   DigitalAsset,
   Experiment,
+  PaymentRecord,
   Project,
   SiteSettings,
   StudioDatabase,
@@ -60,6 +61,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   const [experiments, setExperiments] = useState<Experiment[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [enquiries, setEnquiries] = useState<ContactEnquiry[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
   const [admins, setAdmins] = useState<AdminMember[]>([]);
 
@@ -91,6 +93,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         setAdminUser(null);
         setUnauthorizedEmail(null);
         setEnquiries([]);
+        setPayments([]);
         setActivityLogs([]);
         setAdmins([]);
         setAuthReady(true);
@@ -121,6 +124,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
           setAdminUser(null);
           setUnauthorizedEmail(firebaseUser.email || 'Unverified Account');
           setEnquiries([]);
+          setPayments([]);
           setActivityLogs([]);
           setAdmins([]);
         }
@@ -149,6 +153,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       onExperiments: setExperiments,
       onCategories: setCategories,
       onEnquiries: isAdmin ? setEnquiries : undefined,
+      onPayments: isAdmin ? setPayments : undefined,
       onActivityLogs: isAdmin ? setActivityLogs : undefined,
       onAdmins: isAdmin ? setAdmins : undefined,
     });
@@ -269,6 +274,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       experiments: resolvedExperiments,
       categories: resolvedCategories,
       enquiries,
+      payments,
       activityLogs,
       admins,
     };
@@ -282,6 +288,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     experiments,
     categories,
     enquiries,
+    payments,
     activityLogs,
     admins,
     adminUser,

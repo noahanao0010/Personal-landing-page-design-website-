@@ -888,6 +888,7 @@ export function createSeedDatabase(): StudioDatabase {
       },
     ],
     enquiries: [],
+    payments: [],
     activityLogs: [],
     admins: [],
   };

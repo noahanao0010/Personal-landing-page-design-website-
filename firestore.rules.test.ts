@@ -207,3 +207,92 @@ test('Dirty Dozen 1–12 fail with PERMISSION_DENIED and valid admin/enquiry flo
     true,
   );
 });
+
+function validatePaymentCreate(
+  paymentId: string,
+  payload: Record<string, unknown>,
+): { allowed: boolean; reason?: string } {
+  if (!VALID_ID.test(paymentId) || paymentId.length > 128) {
+    return { allowed: false, reason: 'PERMISSION_DENIED: invalid payment id' };
+  }
+  const required = [
+    'id',
+    'receiptId',
+    'payerName',
+    'payerEmail',
+    'purpose',
+    'region',
+    'railId',
+    'currency',
+    'baseAmountMajor',
+    'totalPayableMajor',
+    'inrEquivalentMajor',
+    'maskedProofRef',
+    'gatewayMode',
+    'serverSignature',
+    'receiptHmac',
+    'status',
+    'createdAt',
+  ];
+  const allowed = new Set([...required, 'projectRef', 'gatewayOrderId', 'adminNote', 'updatedAt']);
+  for (const key of required) {
+    if (!(key in payload)) return { allowed: false, reason: `PERMISSION_DENIED: missing ${key}` };
+  }
+  for (const key of Object.keys(payload)) {
+    if (!allowed.has(key)) return { allowed: false, reason: `PERMISSION_DENIED: ghost field ${key}` };
+  }
+  if (payload.id !== paymentId) return { allowed: false, reason: 'PERMISSION_DENIED: id mismatch' };
+  if (payload.status !== 'awaiting_settlement') {
+    return { allowed: false, reason: 'PERMISSION_DENIED: client cannot forge settled status' };
+  }
+  if (typeof payload.serverSignature !== 'string' || payload.serverSignature.length !== 64) {
+    return { allowed: false, reason: 'PERMISSION_DENIED: missing 64-char serverSignature' };
+  }
+  if (typeof payload.receiptHmac !== 'string' || payload.receiptHmac.length !== 64) {
+    return { allowed: false, reason: 'PERMISSION_DENIED: missing 64-char receiptHmac' };
+  }
+  if (typeof payload.baseAmountMajor !== 'number' || payload.baseAmountMajor <= 0) {
+    return { allowed: false, reason: 'PERMISSION_DENIED: negative or zero amount' };
+  }
+  if (typeof payload.totalPayableMajor !== 'number' || payload.totalPayableMajor < payload.baseAmountMajor) {
+    return { allowed: false, reason: 'PERMISSION_DENIED: tampered total amount' };
+  }
+  if (payload.createdAt !== '__SERVER_TIME__') {
+    return { allowed: false, reason: 'PERMISSION_DENIED: forged createdAt' };
+  }
+  if ('updatedAt' in payload) {
+    return { allowed: false, reason: 'PERMISSION_DENIED: updatedAt forbidden on create' };
+  }
+  return { allowed: true };
+}
+
+test('payments collection blocks forged settled status, raw PAN/CVV fields, and tampered amounts', () => {
+  const sig = 'a'.repeat(64);
+  const hmac = 'b'.repeat(64);
+  const validPayment = {
+    id: 'pay-m8x1',
+    receiptId: 'rcpt-m8x1',
+    payerName: 'Aarav Mehta',
+    payerEmail: 'aarav@studio.in',
+    purpose: 'Interactive WebGL Showcase Milestone',
+    region: 'india',
+    railId: 'upi_qr_intent',
+    currency: 'INR',
+    baseAmountMajor: 25000,
+    totalPayableMajor: 25000,
+    inrEquivalentMajor: 25000,
+    maskedProofRef: 'UTR ••••8901',
+    gatewayMode: 'verified_sandbox',
+    serverSignature: sig,
+    receiptHmac: hmac,
+    status: 'awaiting_settlement',
+    createdAt: '__SERVER_TIME__',
+  };
+
+  assert.equal(validatePaymentCreate('pay-m8x1', validPayment).allowed, true);
+  assert.equal(validatePaymentCreate('pay-m8x1', { ...validPayment, status: 'settled' }).allowed, false);
+  assert.equal(validatePaymentCreate('pay-m8x1', { ...validPayment, cardNumber: '4242424242424242' }).allowed, false);
+  assert.equal(validatePaymentCreate('pay-m8x1', { ...validPayment, totalPayableMajor: 1 }).allowed, false);
+  assert.equal(validatePaymentCreate('pay-m8x1', { ...validPayment, serverSignature: 'short' }).allowed, false);
+});
+

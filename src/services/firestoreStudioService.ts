@@ -35,6 +35,8 @@ import {
   DepartmentId,
   DigitalAsset,
   Experiment,
+  PaymentRecord,
+  PaymentStatus,
   Project,
   PublishStatus,
   SiteSettings,
@@ -198,6 +200,7 @@ export interface SubscriptionHandlers {
   onExperiments: (experiments: Experiment[]) => void;
   onCategories: (categories: Category[]) => void;
   onEnquiries?: (enquiries: ContactEnquiry[]) => void;
+  onPayments?: (payments: PaymentRecord[]) => void;
   onActivityLogs?: (logs: ActivityLog[]) => void;
   onAdmins?: (admins: AdminMember[]) => void;
 }
@@ -357,6 +360,45 @@ export function subscribeStudioCollections(
       );
     }
 
+    if (handlers.onPayments) {
+      const cb = handlers.onPayments;
+      unsubscribers.push(
+        onSnapshot(
+          query(collection(db, 'payments'), orderBy('createdAt', 'desc')),
+          (snap) => {
+            const list: PaymentRecord[] = snap.docs.map((d) => {
+              const raw = d.data();
+              return {
+                id: raw.id,
+                receiptId: raw.receiptId,
+                payerName: raw.payerName,
+                payerEmail: raw.payerEmail,
+                projectRef: raw.projectRef,
+                purpose: raw.purpose,
+                region: raw.region,
+                railId: raw.railId,
+                currency: raw.currency,
+                baseAmountMajor: raw.baseAmountMajor,
+                totalPayableMajor: raw.totalPayableMajor,
+                inrEquivalentMajor: raw.inrEquivalentMajor,
+                maskedProofRef: raw.maskedProofRef,
+                gatewayMode: raw.gatewayMode,
+                gatewayOrderId: raw.gatewayOrderId,
+                serverSignature: raw.serverSignature,
+                receiptHmac: raw.receiptHmac,
+                status: raw.status,
+                adminNote: raw.adminNote,
+                createdAt: timestampToIso(raw.createdAt),
+                updatedAt: raw.updatedAt ? timestampToIso(raw.updatedAt) : undefined,
+              };
+            });
+            cb(list);
+          },
+          (error) => handleFirestoreError(error, OperationType.LIST, 'payments'),
+        ),
+      );
+    }
+
     if (handlers.onActivityLogs) {
       const cb = handlers.onActivityLogs;
       unsubscribers.push(
@@ -497,6 +539,59 @@ export async function deleteEnquiryInFirestore(id: string): Promise<void> {
     await logStudioActivity('Deleted enquiry', 'enquiry', id);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function recordVerifiedPaymentToFirestore(
+  input: Omit<PaymentRecord, 'createdAt' | 'updatedAt' | 'status' | 'adminNote'>,
+): Promise<void> {
+  const path = `payments/${input.id}`;
+  const payload = stripUndefined({
+    id: input.id,
+    receiptId: input.receiptId,
+    payerName: input.payerName.trim(),
+    payerEmail: input.payerEmail.trim(),
+    projectRef: input.projectRef?.trim() ? input.projectRef.trim() : undefined,
+    purpose: input.purpose.trim(),
+    region: input.region,
+    railId: input.railId,
+    currency: input.currency,
+    baseAmountMajor: input.baseAmountMajor,
+    totalPayableMajor: input.totalPayableMajor,
+    inrEquivalentMajor: input.inrEquivalentMajor,
+    maskedProofRef: input.maskedProofRef,
+    gatewayMode: input.gatewayMode,
+    gatewayOrderId: input.gatewayOrderId?.trim() ? input.gatewayOrderId.trim() : undefined,
+    serverSignature: input.serverSignature,
+    receiptHmac: input.receiptHmac,
+    status: 'awaiting_settlement' as const,
+    createdAt: serverTimestamp(),
+  });
+  try {
+    await setDoc(doc(db, 'payments', input.id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updatePaymentStatusInFirestore(
+  id: string,
+  status: PaymentStatus,
+  adminNote?: string,
+): Promise<void> {
+  const path = `payments/${id}`;
+  try {
+    await updateDoc(
+      doc(db, 'payments', id),
+      stripUndefined({
+        status,
+        adminNote: adminNote?.trim() ? adminNote.trim().slice(0, 400) : undefined,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await logStudioActivity(`Marked payment ${status}`, 'payment', id);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 

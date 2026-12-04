@@ -78,7 +78,13 @@ export function DepartmentPage({ departmentId }: DepartmentPageProps) {
           </div>
           <div className="lg:col-span-5">
             {departmentId === '3d' ? (
-              <SignatureSculpture3D mode="interactive_3d" compact />
+              <SignatureSculpture3D
+                mode="interactive_3d"
+                compact
+                enableZoom
+                defaultFinish="obsidian_violet"
+                stageLabel="3D Spatial Department · Interactive"
+              />
             ) : (
               <div className="aspect-[16/10] overflow-hidden rounded-2xl border border-white/10">
                 <VisualArtwork

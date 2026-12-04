@@ -202,13 +202,31 @@ export function AdminEnquiriesPage() {
                         <span>{enq.email}</span>
                       </a>
                       {enq.phone && (
-                        <a
-                          href={`tel:${enq.phone.replace(/\s+/g, '')}`}
-                          className="inline-flex items-center gap-1.5 text-[#E9E9ED]/85 hover:text-[#9D8BFF]"
-                        >
-                          <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{enq.phone}</span>
-                        </a>
+                        <>
+                          <a
+                            href={`tel:${enq.phone.replace(/\s+/g, '')}`}
+                            className="inline-flex items-center gap-1.5 text-[#E9E9ED]/85 hover:text-[#9D8BFF]"
+                          >
+                            <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{enq.phone}</span>
+                          </a>
+                          {(() => {
+                            const waHref = convertContactToWhatsAppUrl(enq.phone, {
+                              message: `Hello ${enq.name}, following up on your Ryt_Nao® project brief (${enq.id}).`,
+                            });
+                            return waHref ? (
+                              <a
+                                href={waHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded border border-[#5FC99A]/35 bg-[#5FC99A]/10 px-2 py-0.5 font-mono-tech text-[11px] text-[#5FC99A] hover:bg-[#5FC99A]/20"
+                              >
+                                <MessageCircle className="h-3 w-3" aria-hidden="true" />
+                                <span>WhatsApp</span>
+                              </a>
+                            ) : null;
+                          })()}
+                        </>
                       )}
                       <span>Discipline: {enq.projectType}</span>
                       {enq.budgetRange && <span>Scope: {enq.budgetRange}</span>}

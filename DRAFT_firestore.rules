@@ -109,6 +109,7 @@ service cloud.firestore {
         'contactAvailability',
         'studioEmail',
         'studioPhone',
+        'whatsappChannelUrl',
         'studioLocation',
         'aboutIntro',
         'aboutPhilosophy',
@@ -134,6 +135,7 @@ service cloud.firestore {
       isValidBoundedString(data.contactAvailability, 2, 160) &&
       isValidEmail(data.studioEmail) &&
       isValidBoundedString(data.studioPhone, 7, 40) &&
+      isValidOptionalString(data, 'whatsappChannelUrl', 320) &&
       isValidOptionalString(data, 'studioLocation', 160) &&
       isValidBoundedString(data.aboutIntro, 10, 800) &&
       isValidBoundedString(data.aboutPhilosophy, 10, 1200) &&
@@ -567,12 +569,95 @@ service cloud.firestore {
       data.id == logId &&
       isValidId(data.id) &&
       isValidBoundedString(data.action, 2, 140) &&
-      data.entityType in ['project', 'asset', 'article', 'book', 'category', 'settings', 'enquiry', 'session', 'admin'] &&
+      data.entityType in ['project', 'asset', 'article', 'book', 'category', 'settings', 'enquiry', 'payment', 'session', 'admin'] &&
       isValidBoundedString(data.entityTitle, 1, 180) &&
       isValidBoundedString(data.actor, 1, 120) &&
       data.actorUid == request.auth.uid &&
       data.timestamp is timestamp &&
       data.timestamp == request.time;
+    }
+
+    function isValidPaymentRecord(data, paymentId) {
+      return data.keys().hasAll([
+        'id',
+        'receiptId',
+        'payerName',
+        'payerEmail',
+        'purpose',
+        'region',
+        'railId',
+        'currency',
+        'baseAmountMajor',
+        'totalPayableMajor',
+        'inrEquivalentMajor',
+        'maskedProofRef',
+        'gatewayMode',
+        'serverSignature',
+        'receiptHmac',
+        'status',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'receiptId',
+        'payerName',
+        'payerEmail',
+        'projectRef',
+        'purpose',
+        'region',
+        'railId',
+        'currency',
+        'baseAmountMajor',
+        'totalPayableMajor',
+        'inrEquivalentMajor',
+        'maskedProofRef',
+        'gatewayMode',
+        'gatewayOrderId',
+        'serverSignature',
+        'receiptHmac',
+        'status',
+        'adminNote',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.id == paymentId &&
+      isValidId(data.id) &&
+      isValidId(data.receiptId) &&
+      isValidBoundedString(data.payerName, 2, 100) &&
+      isValidEmail(data.payerEmail) &&
+      isValidOptionalString(data, 'projectRef', 120) &&
+      isValidBoundedString(data.purpose, 3, 200) &&
+      data.region in ['india', 'global', 'digital_web3'] &&
+      data.railId in [
+        'upi_qr_intent',
+        'india_cards',
+        'india_netbanking_imps',
+        'india_wallets_cbdc',
+        'global_cards',
+        'global_wallets',
+        'global_wire',
+        'crypto_onchain',
+        'nft_settlement',
+        'digital_voucher_virtual'
+      ] &&
+      data.currency in ['INR', 'USD', 'EUR', 'GBP'] &&
+      data.baseAmountMajor is number &&
+      data.baseAmountMajor > 0 &&
+      data.totalPayableMajor is number &&
+      data.totalPayableMajor >= data.baseAmountMajor &&
+      data.inrEquivalentMajor is number &&
+      data.inrEquivalentMajor > 0 &&
+      isValidBoundedString(data.maskedProofRef, 3, 120) &&
+      data.gatewayMode in ['razorpay_live', 'stripe_live', 'verified_sandbox'] &&
+      isValidOptionalString(data, 'gatewayOrderId', 100) &&
+      data.serverSignature is string &&
+      data.serverSignature.size() == 64 &&
+      data.receiptHmac is string &&
+      data.receiptHmac.size() == 64 &&
+      data.status in ['awaiting_settlement', 'settled', 'rejected', 'refunded'] &&
+      isValidOptionalString(data, 'adminNote', 400) &&
+      data.createdAt is timestamp &&
+      (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidAdminMember(data, adminUid) {
@@ -610,6 +695,7 @@ service cloud.firestore {
           'contactAvailability',
           'studioEmail',
           'studioPhone',
+          'whatsappChannelUrl',
           'studioLocation',
           'aboutIntro',
           'aboutPhilosophy',
@@ -809,6 +895,33 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time;
       allow delete: if isValidId(enquiryId) && isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      // Strictly PII-isolated: only verified admins can inspect, query, settle, or delete payment records.
+      allow get: if isValidId(paymentId) && isAdmin();
+      allow list: if isAdmin();
+      // Public checkout can only create an 'awaiting_settlement' record backed by a 64-char server HMAC digest.
+      allow create: if isValidId(paymentId) &&
+        isValidPaymentRecord(incoming(), paymentId) &&
+        incoming().status == 'awaiting_settlement' &&
+        incoming().createdAt == request.time &&
+        !('updatedAt' in incoming());
+      // Only verified studio admins can confirm settlement, reject, or refund with immutable financial amounts/digests.
+      allow update: if isValidId(paymentId) &&
+        isValidPaymentRecord(incoming(), paymentId) &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']) &&
+        incoming().id == existing().id &&
+        incoming().receiptId == existing().receiptId &&
+        incoming().serverSignature == existing().serverSignature &&
+        incoming().receiptHmac == existing().receiptHmac &&
+        incoming().baseAmountMajor == existing().baseAmountMajor &&
+        incoming().totalPayableMajor == existing().totalPayableMajor &&
+        incoming().inrEquivalentMajor == existing().inrEquivalentMajor &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(paymentId) && isAdmin();
     }
 
     match /activityLogs/{logId} {

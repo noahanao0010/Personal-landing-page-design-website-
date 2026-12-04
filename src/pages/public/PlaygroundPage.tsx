@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Maximize2, Minimize2, Pause, Play, RotateCcw } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
 import { Experiment } from '../../types/studio';
 import { SignatureSculpture3D } from '../../components/three/SignatureSculpture3D';
+import { Tilt3DCard } from '../../components/motion/StudioMotionPrimitives';
 
 function HarmonicFieldCanvas({
   frequency,
@@ -244,6 +246,7 @@ function KineticTypographyStage({ intensity }: { intensity: number }) {
 
 export function PlaygroundPage() {
   const { db } = useStudio();
+  const shouldReduceMotion = useReducedMotion();
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [activeExperiment, setActiveExperiment] = useState<Experiment | null>(
     db.experiments.find((e) => e.featured) ?? db.experiments[0] ?? null,
@@ -382,32 +385,49 @@ export function PlaygroundPage() {
 
             <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
               <div className={fullscreen ? 'min-h-[420px] lg:col-span-9' : 'h-[340px] sm:h-[420px] lg:col-span-8'}>
-                {!stageLaunched ? (
-                  <div className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-[#08090D] p-6 text-center">
-                    <p className="font-heading text-lg font-semibold text-[#E9E9ED]">
-                      Experiment paused and unloaded
-                    </p>
-                    <p className="mt-2 max-w-md text-xs text-[#777B89]">
-                      Use Launch Experiment to initialize the interactive canvas again.
-                    </p>
-                  </div>
-                ) : activeExperiment.interactiveKind === 'harmonic_field' ? (
-                  <HarmonicFieldCanvas
-                    frequency={frequency}
-                    amplitude={amplitude}
-                    paused={paused}
-                  />
-                ) : activeExperiment.interactiveKind === 'particle_constellation' ? (
-                  <ParticleAttractorCanvas
-                    damping={damping}
-                    paused={paused}
-                    impulseSeed={impulseSeed}
-                  />
-                ) : activeExperiment.interactiveKind === 'kinetic_type' ? (
-                  <KineticTypographyStage intensity={frequency} />
-                ) : (
-                  <SignatureSculpture3D mode="interactive_3d" compact />
-                )}
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={`${activeExperiment.id}-${stageLaunched ? 'live' : 'off'}`}
+                    initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.985 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.985 }}
+                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                    className="h-full w-full"
+                  >
+                    {!stageLaunched ? (
+                      <div className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-[#08090D] p-6 text-center">
+                        <p className="font-heading text-lg font-semibold text-[#E9E9ED]">
+                          Experiment paused and unloaded
+                        </p>
+                        <p className="mt-2 max-w-md text-xs text-[#777B89]">
+                          Use Launch Experiment to initialize the interactive canvas again.
+                        </p>
+                      </div>
+                    ) : activeExperiment.interactiveKind === 'harmonic_field' ? (
+                      <HarmonicFieldCanvas
+                        frequency={frequency}
+                        amplitude={amplitude}
+                        paused={paused}
+                      />
+                    ) : activeExperiment.interactiveKind === 'particle_constellation' ? (
+                      <ParticleAttractorCanvas
+                        damping={damping}
+                        paused={paused}
+                        impulseSeed={impulseSeed}
+                      />
+                    ) : activeExperiment.interactiveKind === 'kinetic_type' ? (
+                      <KineticTypographyStage intensity={frequency} />
+                    ) : (
+                      <SignatureSculpture3D
+                        mode="interactive_3d"
+                        compact
+                        enableZoom
+                        defaultFinish="obsidian_violet"
+                        stageLabel="WebGL Spatial Shader Lab"
+                      />
+                    )}
+                  </motion.div>
+                </AnimatePresence>
               </div>
 
               <div className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#08090D] p-5 lg:col-span-4">
@@ -505,6 +525,13 @@ export function PlaygroundPage() {
                       />
                     </div>
                   )}
+
+                  {stageLaunched && activeExperiment.interactiveKind === 'shader_lattice' && (
+                    <div className="mt-6 border-t border-white/10 pt-5 text-xs leading-relaxed text-[#777B89]">
+                      Drag to orbit 360°, scroll to zoom, click the core to emit a kinetic shockwave,
+                      or use the bottom control dock to swap PBR finishes and exploded geometry.
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-6 border-t border-white/10 pt-4 text-xs text-[#777B89]">
@@ -525,63 +552,91 @@ export function PlaygroundPage() {
               All Experiments
             </h2>
             <div className="flex flex-wrap gap-2" role="tablist" aria-label="Experiment categories">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  role="tab"
-                  aria-selected={categoryFilter === cat}
-                  onClick={() => setCategoryFilter(cat)}
-                  className={`min-h-10 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
-                    categoryFilter === cat
-                      ? 'bg-[#E9E9ED] text-[#08090D]'
-                      : 'bg-[#11131B] text-[#777B89] hover:text-[#E9E9ED]'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
+              {categories.map((cat) => {
+                const selected = categoryFilter === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setCategoryFilter(cat)}
+                    className={`relative min-h-10 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                      selected
+                        ? 'text-[#08090D]'
+                        : 'bg-[#11131B] text-[#777B89] hover:text-[#E9E9ED]'
+                    }`}
+                  >
+                    {selected && (
+                      <motion.span
+                        layoutId="playground-filter-active"
+                        transition={
+                          shouldReduceMotion
+                            ? { duration: 0 }
+                            : { type: 'spring', stiffness: 420, damping: 34 }
+                        }
+                        className="absolute inset-0 rounded-lg bg-[#E9E9ED]"
+                      />
+                    )}
+                    <span className="relative z-10">{cat}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-            {filteredExperiments.map((exp) => {
-              const isCurrent = activeExperiment?.id === exp.id && stageLaunched;
-              return (
-                <article
-                  key={exp.id}
-                  className={`flex flex-col justify-between rounded-2xl border p-6 transition-colors ${
-                    isCurrent
-                      ? 'border-[#9D8BFF] bg-[#171A26]'
-                      : 'border-white/10 bg-[#11131B] hover:border-white/25'
-                  }`}
-                >
-                  <div>
-                    <p className="text-xs text-[#777B89]">
-                      {exp.category} · {exp.engine}
-                    </p>
-                    <h3 className="mt-2 font-heading text-xl font-semibold text-[#E9E9ED]">
-                      {exp.title}
-                    </h3>
-                    <p className="mt-2.5 text-sm leading-relaxed text-[#777B89]">{exp.summary}</p>
-                    <p className="mt-3 text-xs text-[#777B89]">
-                      Devices: {exp.supportedDevices}
-                    </p>
-                  </div>
-                  <div className="mt-6 flex items-center justify-between border-t border-white/8 pt-4">
-                    <span className="text-xs text-[#777B89]">Interactive Experiment</span>
-                    <button
-                      type="button"
-                      onClick={() => handleLaunch(exp)}
-                      className="min-h-10 rounded-lg bg-[#9D8BFF] px-4 py-2 text-xs font-semibold text-[#08090D] hover:bg-[#b1a2ff]"
-                    >
-                      {isCurrent ? 'Active in Stage' : 'Launch Preview'}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+          <motion.div layout className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+            <AnimatePresence mode="popLayout">
+              {filteredExperiments.map((exp) => {
+                const isCurrent = activeExperiment?.id === exp.id && stageLaunched;
+                return (
+                  <motion.div
+                    key={exp.id}
+                    layout
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+                    transition={{ duration: 0.25 }}
+                  >
+                    <Tilt3DCard className="h-full rounded-2xl" maxTilt={3.5}>
+                      <article
+                        className={`flex h-full flex-col justify-between rounded-2xl border p-6 transition-colors ${
+                          isCurrent
+                            ? 'border-[#9D8BFF] bg-[#171A26]'
+                            : 'border-white/10 bg-[#11131B] hover:border-white/25'
+                        }`}
+                      >
+                        <div>
+                          <p className="text-xs text-[#777B89]">
+                            {exp.category} · {exp.engine}
+                          </p>
+                          <h3 className="mt-2 font-heading text-xl font-semibold text-[#E9E9ED]">
+                            {exp.title}
+                          </h3>
+                          <p className="mt-2.5 text-sm leading-relaxed text-[#777B89]">
+                            {exp.summary}
+                          </p>
+                          <p className="mt-3 text-xs text-[#777B89]">
+                            Devices: {exp.supportedDevices}
+                          </p>
+                        </div>
+                        <div className="mt-6 flex items-center justify-between border-t border-white/8 pt-4">
+                          <span className="text-xs text-[#777B89]">Interactive Experiment</span>
+                          <button
+                            type="button"
+                            onClick={() => handleLaunch(exp)}
+                            className="min-h-10 rounded-lg bg-[#9D8BFF] px-4 py-2 text-xs font-semibold text-[#08090D] transition-colors hover:bg-[#b1a2ff]"
+                          >
+                            {isCurrent ? 'Active in Stage' : 'Launch Preview'}
+                          </button>
+                        </div>
+                      </article>
+                    </Tilt3DCard>
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+          </motion.div>
         </section>
       </div>
     </div>

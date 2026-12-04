@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Search, X } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
 import { filterAndSortProjects } from '../../services/studioRepository';
@@ -8,6 +9,7 @@ import { ProjectCard } from '../../components/ui/ProjectCard';
 
 export function WorksPage() {
   const { db } = useStudio();
+  const shouldReduceMotion = useReducedMotion();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const search = searchParams.get('q') ?? '';
@@ -78,30 +80,55 @@ export function WorksPage() {
               role="tab"
               aria-selected={departmentFilter === 'all'}
               onClick={() => setDepartmentFilter('all')}
-              className={`min-h-10 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`relative min-h-10 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
                 departmentFilter === 'all'
-                  ? 'bg-[#E9E9ED] text-[#08090D]'
+                  ? 'text-[#08090D]'
                   : 'bg-[#11131B] text-[#777B89] hover:text-[#E9E9ED]'
               }`}
             >
-              All Disciplines
+              {departmentFilter === 'all' && (
+                <motion.span
+                  layoutId="works-filter-active"
+                  transition={
+                    shouldReduceMotion
+                      ? { duration: 0 }
+                      : { type: 'spring', stiffness: 420, damping: 34 }
+                  }
+                  className="absolute inset-0 rounded-lg bg-[#E9E9ED]"
+                />
+              )}
+              <span className="relative z-10">All Disciplines</span>
             </button>
-            {db.departments.map((dept) => (
-              <button
-                key={dept.id}
-                type="button"
-                role="tab"
-                aria-selected={departmentFilter === dept.id}
-                onClick={() => setDepartmentFilter(dept.id)}
-                className={`min-h-10 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
-                  departmentFilter === dept.id
-                    ? 'bg-[#E9E9ED] text-[#08090D]'
-                    : 'bg-[#11131B] text-[#777B89] hover:text-[#E9E9ED]'
-                }`}
-              >
-                {dept.shortName}
-              </button>
-            ))}
+            {db.departments.map((dept) => {
+              const selected = departmentFilter === dept.id;
+              return (
+                <button
+                  key={dept.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setDepartmentFilter(dept.id)}
+                  className={`relative min-h-10 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                    selected
+                      ? 'text-[#08090D]'
+                      : 'bg-[#11131B] text-[#777B89] hover:text-[#E9E9ED]'
+                  }`}
+                >
+                  {selected && (
+                    <motion.span
+                      layoutId="works-filter-active"
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 420, damping: 34 }
+                      }
+                      className="absolute inset-0 rounded-lg bg-[#E9E9ED]"
+                    />
+                  )}
+                  <span className="relative z-10">{dept.shortName}</span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -151,7 +178,7 @@ export function WorksPage() {
           </div>
         </section>
 
-        {/* Project Grid (Asymmetric Editorial on Large Screens) */}
+        {/* Project Grid (Asymmetric Editorial on Large Screens with Smooth Filter Transitions) */}
         {filteredProjects.length === 0 ? (
           <div className="mt-14 rounded-2xl border border-white/10 bg-[#11131B] p-12 text-center">
             <h2 className="font-heading text-xl font-semibold text-[#E9E9ED]">
@@ -169,22 +196,32 @@ export function WorksPage() {
             </button>
           </div>
         ) : (
-          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-12">
-            {filteredProjects.map((project, index) => {
-              const dept = db.departments.find((d) => d.id === project.departmentId);
-              const isWide = index % 5 === 0;
-              const colClass = isWide ? 'lg:col-span-8' : 'lg:col-span-4';
-              return (
-                <div key={project.id} className={colClass}>
-                  <ProjectCard
-                    project={project}
-                    department={dept}
-                    featuredAspect={isWide}
-                  />
-                </div>
-              );
-            })}
-          </div>
+          <motion.div layout className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-12">
+            <AnimatePresence mode="popLayout">
+              {filteredProjects.map((project, index) => {
+                const dept = db.departments.find((d) => d.id === project.departmentId);
+                const isWide = index % 5 === 0;
+                const colClass = isWide ? 'lg:col-span-8' : 'lg:col-span-4';
+                return (
+                  <motion.div
+                    key={project.id}
+                    layout
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+                    transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                    className={colClass}
+                  >
+                    <ProjectCard
+                      project={project}
+                      department={dept}
+                      featuredAspect={isWide}
+                    />
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+          </motion.div>
         )}
       </div>
     </div>

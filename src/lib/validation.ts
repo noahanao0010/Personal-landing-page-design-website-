@@ -224,12 +224,25 @@ export const homepageSettingsSchema = z.object({
   journalPreviewCount: z.number().int().min(1).max(6),
 });
 
+const officialWhatsAppUrlPattern =
+  /^https:\/\/(?:chat\.whatsapp\.com|whatsapp\.com|www\.whatsapp\.com|wa\.me|api\.whatsapp\.com)\/.+$/i;
+
 export const studioProfileSettingsSchema = z.object({
   brandName: z.string().trim().min(1).max(80),
   tagline: z.string().trim().min(2).max(140),
   positioning: z.string().trim().min(2).max(160),
   studioEmail: z.string().trim().max(160).regex(emailPattern, 'Enter a valid studio contact email.'),
   studioPhone: z.string().trim().min(7, 'Enter a valid studio phone number.').max(40),
+  whatsappChannelUrl: z
+    .string()
+    .trim()
+    .max(320, 'WhatsApp Group / Channel link must be 320 characters or fewer.')
+    .refine(
+      (val) => !val || officialWhatsAppUrlPattern.test(val),
+      'Enter an official https:// WhatsApp Group, Channel, or wa.me invite URL.',
+    )
+    .optional()
+    .default(''),
   studioLocation: z.string().trim().max(160).optional().default(''),
   contactAvailability: z.string().trim().min(2).max(160),
   aboutIntro: z.string().trim().min(10).max(800),

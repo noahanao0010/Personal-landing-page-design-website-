@@ -19,6 +19,7 @@
         "contactAvailability": { "type": "string", "minLength": 2, "maxLength": 160 },
         "studioEmail": { "type": "string", "minLength": 5, "maxLength": 160, "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$" },
         "studioPhone": { "type": "string", "minLength": 7, "maxLength": 40 },
+        "whatsappChannelUrl": { "type": "string", "maxLength": 320 },
         "studioLocation": { "type": "string", "minLength": 2, "maxLength": 160 },
         "aboutIntro": { "type": "string", "minLength": 10, "maxLength": 800 },
         "aboutPhilosophy": { "type": "string", "minLength": 10, "maxLength": 1200 },
@@ -303,13 +304,74 @@
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "action": { "type": "string", "minLength": 2, "maxLength": 140 },
-        "entityType": { "type": "string", "enum": ["project", "asset", "article", "book", "category", "settings", "enquiry", "session", "admin"] },
+        "entityType": { "type": "string", "enum": ["project", "asset", "article", "book", "category", "settings", "enquiry", "payment", "session", "admin"] },
         "entityTitle": { "type": "string", "maxLength": 180 },
         "actor": { "type": "string", "maxLength": 120 },
         "actorUid": { "type": "string", "maxLength": 128 },
         "timestamp": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "action", "entityType", "entityTitle", "actor", "actorUid", "timestamp"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Zero-PAN cryptographically signed settlement record for India & Global commission payments; PII-isolated to studio admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "payerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "payerEmail": { "type": "string", "minLength": 5, "maxLength": 160, "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$" },
+        "projectRef": { "type": "string", "maxLength": 120 },
+        "purpose": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "region": { "type": "string", "enum": ["india", "global", "digital_web3"] },
+        "railId": {
+          "type": "string",
+          "enum": [
+            "upi_qr_intent",
+            "india_cards",
+            "india_netbanking_imps",
+            "india_wallets_cbdc",
+            "global_cards",
+            "global_wallets",
+            "global_wire",
+            "crypto_onchain",
+            "nft_settlement",
+            "digital_voucher_virtual"
+          ]
+        },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "baseAmountMajor": { "type": "number" },
+        "totalPayableMajor": { "type": "number" },
+        "inrEquivalentMajor": { "type": "number" },
+        "maskedProofRef": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "gatewayMode": { "type": "string", "enum": ["razorpay_live", "stripe_live", "verified_sandbox"] },
+        "gatewayOrderId": { "type": "string", "maxLength": 100 },
+        "serverSignature": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "receiptHmac": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["awaiting_settlement", "settled", "rejected", "refunded"] },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "receiptId",
+        "payerName",
+        "payerEmail",
+        "purpose",
+        "region",
+        "railId",
+        "currency",
+        "baseAmountMajor",
+        "totalPayableMajor",
+        "inrEquivalentMajor",
+        "maskedProofRef",
+        "gatewayMode",
+        "serverSignature",
+        "receiptHmac",
+        "status",
+        "createdAt"
+      ]
     },
     "AdminMember": {
       "title": "AdminMember",
@@ -362,6 +424,10 @@
     "/enquiries/{enquiryId}": {
       "schema": { "$ref": "#/entities/ContactEnquiry" },
       "description": "PII-protected client project enquiries. Public visitors can create valid 'new' submissions; only admins can read, list, update, or delete."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "PII-protected payment settlement records with server HMAC digests. Public checkout creates 'awaiting_settlement' records only; only studio admins read, list, or settle."
     },
     "/activityLogs/{logId}": {
       "schema": { "$ref": "#/entities/ActivityLog" },

@@ -210,6 +210,42 @@ export interface ContactEnquiry {
   updatedAt?: string;
 }
 
+export type PaymentStatus = 'awaiting_settlement' | 'settled' | 'rejected' | 'refunded';
+
+export interface PaymentRecord {
+  id: string;
+  receiptId: string;
+  payerName: string;
+  payerEmail: string;
+  projectRef?: string;
+  purpose: string;
+  region: 'india' | 'global' | 'digital_web3';
+  railId:
+    | 'upi_qr_intent'
+    | 'india_cards'
+    | 'india_netbanking_imps'
+    | 'india_wallets_cbdc'
+    | 'global_cards'
+    | 'global_wallets'
+    | 'global_wire'
+    | 'crypto_onchain'
+    | 'nft_settlement'
+    | 'digital_voucher_virtual';
+  currency: 'INR' | 'USD' | 'EUR' | 'GBP';
+  baseAmountMajor: number;
+  totalPayableMajor: number;
+  inrEquivalentMajor: number;
+  maskedProofRef: string;
+  gatewayMode: 'razorpay_live' | 'stripe_live' | 'verified_sandbox';
+  gatewayOrderId?: string;
+  serverSignature: string;
+  receiptHmac: string;
+  status: PaymentStatus;
+  adminNote?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface AdminUser {
   id: string;
   displayName: string;
@@ -245,6 +281,7 @@ export interface SiteSettings {
   contactAvailability: string;
   studioEmail: string;
   studioPhone: string;
+  whatsappChannelUrl?: string;
   studioLocation?: string;
   aboutIntro: string;
   aboutPhilosophy: string;
@@ -264,6 +301,7 @@ export interface ActivityLog {
     | 'category'
     | 'settings'
     | 'enquiry'
+    | 'payment'
     | 'session'
     | 'admin';
   entityTitle: string;
@@ -281,6 +319,7 @@ export interface StudioDatabase {
   experiments: Experiment[];
   categories: Category[];
   enquiries: ContactEnquiry[];
+  payments: PaymentRecord[];
   siteSettings: SiteSettings;
   activityLogs: ActivityLog[];
   admins: AdminMember[];

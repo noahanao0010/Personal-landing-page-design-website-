@@ -1,8 +1,27 @@
-import React, { useState } from 'react';
-import { Check, CheckCircle2, Copy, Loader2, Mail, MapPin, Phone } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  Landmark,
+  Loader2,
+  Lock,
+  MapPin,
+  MessageCircle,
+  ShieldCheck,
+} from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
 import { contactEnquirySchema } from '../../lib/validation';
 import { submitEnquiryToFirestore } from '../../services/firestoreStudioService';
+import { EncryptedContactActions } from '../../components/ui/EncryptedContactActions';
+import {
+  formatEncryptedFingerprint,
+  launchEncryptedChannel,
+  resolveStudioWhatsAppTarget,
+  sealContactChannel,
+  unsealContactChannel,
+} from '../../utils/encryptedContact';
 
 const PROJECT_TYPES = [
   'Web Experiences',
@@ -25,6 +44,21 @@ const BUDGET_RANGES = [
 
 export function ContactPage() {
   const { db, pushToast } = useStudio();
+  const [searchParams] = useSearchParams();
+  const relayToken = searchParams.get('relay')?.trim() || '';
+
+  const relayStatus = useMemo(() => {
+    if (!relayToken) return null;
+    const unsealed = unsealContactChannel(relayToken);
+    if (!unsealed) {
+      return { valid: false as const };
+    }
+    return {
+      valid: true as const,
+      kind: unsealed.kind,
+      fingerprint: formatEncryptedFingerprint(relayToken),
+    };
+  }, [relayToken]);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -35,22 +69,11 @@ export function ContactPage() {
   const [message, setMessage] = useState('');
   const [consent, setConsent] = useState(false);
 
-  const [copiedField, setCopiedField] = useState<'email' | 'phone' | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitState, setSubmitState] = useState<'idle' | 'success' | 'error'>('idle');
   const [submitErrorMsg, setSubmitErrorMsg] = useState('');
   const [submittedRefId, setSubmittedRefId] = useState('');
-
-  const handleCopy = async (value: string, type: 'email' | 'phone') => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedField(type);
-      window.setTimeout(() => setCopiedField(null), 2000);
-    } catch {
-      // Clipboard API may be blocked in restricted contexts
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,11 +133,93 @@ export function ContactPage() {
     }
   };
 
-  const telHref = `tel:${db.siteSettings.studioPhone.replace(/\s+/g, '')}`;
+  const handleLaunchRelayLink = () => {
+    if (!relayToken || !relayStatus?.valid) return;
+    const isEmail = relayStatus.kind === 'email';
+    const launched = launchEncryptedChannel(relayToken, {
+      subject: isEmail ? 'Ryt_Nao® Private Encrypted Connect' : undefined,
+      message: !isEmail
+        ? 'Hello Ryt_Nao® Studio, I opened your verified WhatsApp channel link.'
+        : undefined,
+    });
+    if (launched) {
+      pushToast({
+        tone: 'info',
+        title: isEmail ? 'Encrypted Email Relay Launched' : 'WhatsApp Channel Opened',
+        description: 'Connected cleanly without displaying credentials on the page.',
+      });
+    }
+  };
 
   return (
     <div className="bg-[#08090D] pb-24 pt-12 sm:pt-16">
       <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
+        {relayStatus && (
+          <div
+            data-testid={relayStatus.valid ? 'verified-relay-banner' : 'invalid-relay-banner'}
+            className={`mb-8 flex flex-col justify-between gap-4 rounded-2xl border p-5 sm:flex-row sm:items-center ${
+              relayStatus.valid
+                ? 'border-[#9D8BFF]/40 bg-[#11131B]'
+                : 'border-[#ED777F]/40 bg-[#ED777F]/10'
+            }`}
+          >
+            {relayStatus.valid ? (
+              <>
+                <div className="flex items-start gap-3">
+                  <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#5FC99A]" aria-hidden="true" />
+                  <div>
+                    <p className="font-mono-tech text-[11px] uppercase tracking-widest text-[#9D8BFF]">
+                      Verified Encrypted Connect Link
+                    </p>
+                    <p className="mt-1 text-sm text-[#E9E9ED]">
+                      {relayStatus.kind === 'email'
+                        ? 'Encrypted Email Relay ready for direct launch.'
+                        : 'Direct WhatsApp Group / Channel link ready for immediate open.'}{' '}
+                      <span className="font-mono-tech text-xs text-[#777B89]">
+                        ({relayStatus.fingerprint})
+                      </span>
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-testid="relay-banner-launch"
+                  onClick={handleLaunchRelayLink}
+                  className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold tracking-wider text-[#08090D] transition-colors ${
+                    relayStatus.kind === 'email'
+                      ? 'bg-[#9D8BFF] hover:bg-[#b1a2ff]'
+                      : 'bg-[#5FC99A] hover:bg-[#7ad8ad]'
+                  }`}
+                >
+                  {relayStatus.kind === 'email' ? (
+                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {relayStatus.kind === 'email'
+                      ? 'OPEN ENCRYPTED EMAIL'
+                      : 'OPEN WHATSAPP CHANNEL'}
+                  </span>
+                </button>
+              </>
+            ) : (
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#ED777F]" aria-hidden="true" />
+                <div>
+                  <p className="font-mono-tech text-[11px] uppercase tracking-widest text-[#ED777F]">
+                    Invalid or Tampered Encrypted Link
+                  </p>
+                  <p className="mt-1 text-xs text-[#E9E9ED]/85">
+                    This encrypted reach-out token failed verification. Use the verified studio
+                    channels or project brief form below instead.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
           <div className="lg:col-span-5">
             <p className="font-mono-tech text-xs uppercase tracking-[0.14em] text-[#9D8BFF]">
@@ -128,83 +233,42 @@ export function ContactPage() {
               platforms, software applications, 3D scenes, interactive worlds, or digital media.
             </p>
 
-            {/* Direct Studio Channels */}
-            <div className="mt-8 space-y-3 rounded-2xl border border-white/10 bg-[#11131B] p-6">
-              <p className="font-mono-tech text-[11px] uppercase tracking-widest text-[#9D8BFF]">
-                Direct Studio Desk
-              </p>
+            {/* Encrypted Studio Channels */}
+            <EncryptedContactActions variant="desk" />
 
-              <div className="flex items-center justify-between gap-3 border-b border-white/8 py-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <Mail className="h-4 w-4 shrink-0 text-[#9D8BFF]" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <p className="text-[11px] text-[#777B89]">Email</p>
-                    <a
-                      href={`mailto:${db.siteSettings.studioEmail}`}
-                      className="block truncate font-mono-tech text-sm text-[#E9E9ED] hover:text-[#9D8BFF]"
-                    >
-                      {db.siteSettings.studioEmail}
-                    </a>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopy(db.siteSettings.studioEmail, 'email')}
-                  aria-label="Copy studio email"
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-[#08090D] px-3 text-xs text-[#E9E9ED] hover:border-white/25"
-                >
-                  {copiedField === 'email' ? (
-                    <Check className="h-3.5 w-3.5 text-[#5FC99A]" aria-hidden="true" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5 text-[#777B89]" aria-hidden="true" />
-                  )}
-                  <span>{copiedField === 'email' ? 'Copied' : 'Copy'}</span>
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 border-b border-white/8 py-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <Phone className="h-4 w-4 shrink-0 text-[#9D8BFF]" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <p className="text-[11px] text-[#777B89]">Phone / Direct Line</p>
-                    <a
-                      href={telHref}
-                      className="block truncate font-mono-tech text-sm text-[#E9E9ED] hover:text-[#9D8BFF]"
-                    >
-                      {db.siteSettings.studioPhone}
-                    </a>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopy(db.siteSettings.studioPhone, 'phone')}
-                  aria-label="Copy studio phone"
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-[#08090D] px-3 text-xs text-[#E9E9ED] hover:border-white/25"
-                >
-                  {copiedField === 'phone' ? (
-                    <Check className="h-3.5 w-3.5 text-[#5FC99A]" aria-hidden="true" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5 text-[#777B89]" aria-hidden="true" />
-                  )}
-                  <span>{copiedField === 'phone' ? 'Copied' : 'Copy'}</span>
-                </button>
-              </div>
-
-              <div className="flex items-start gap-3 pt-2">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#777B89]" aria-hidden="true" />
-                <div>
-                  <p className="text-[11px] text-[#777B89]">Availability &amp; Reach</p>
-                  <p className="mt-0.5 text-xs text-[#E9E9ED]">
-                    {db.siteSettings.contactAvailability}
+            <div className="mt-4 flex items-start gap-3 rounded-2xl border border-white/10 bg-[#11131B] p-5">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#777B89]" aria-hidden="true" />
+              <div>
+                <p className="text-[11px] text-[#777B89]">Availability &amp; Reach</p>
+                <p className="mt-0.5 text-xs text-[#E9E9ED]">
+                  {db.siteSettings.contactAvailability}
+                </p>
+                {db.siteSettings.studioLocation && (
+                  <p className="mt-0.5 text-xs text-[#777B89]">
+                    {db.siteSettings.studioLocation}
                   </p>
-                  {db.siteSettings.studioLocation && (
-                    <p className="mt-0.5 text-xs text-[#777B89]">
-                      {db.siteSettings.studioLocation}
-                    </p>
-                  )}
-                </div>
+                )}
               </div>
             </div>
+
+            <Link
+              to="/pay"
+              data-testid="contact-open-pay-desk"
+              className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#9D8BFF]/30 bg-[#11131B] p-5 transition-colors hover:border-[#9D8BFF]"
+            >
+              <div className="flex items-start gap-3">
+                <Landmark className="mt-0.5 h-4 w-4 shrink-0 text-[#9D8BFF]" aria-hidden="true" />
+                <div>
+                  <p className="font-mono-tech text-[11px] uppercase tracking-wider text-[#9D8BFF]">
+                    India &amp; Global Payment Desk
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#E9E9ED]">
+                    UPI, RuPay, Cards, SWIFT, Crypto, NFT &amp; Digital Codes accepted
+                  </p>
+                </div>
+              </div>
+              <ArrowUpRight className="h-4 w-4 shrink-0 text-[#9D8BFF]" aria-hidden="true" />
+            </Link>
           </div>
 
           <div className="lg:col-span-7">
@@ -235,12 +299,40 @@ export function ContactPage() {
                     >
                       Send Another Brief
                     </button>
-                    <a
-                      href={`mailto:${db.siteSettings.studioEmail}?subject=Follow-up%20(${encodeURIComponent(submittedRefId)})`}
-                      className="inline-flex min-h-11 items-center rounded-[10px] border border-white/15 bg-[#08090D] px-5 py-2.5 text-xs font-semibold tracking-wider text-[#E9E9ED] hover:border-white/30"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        launchEncryptedChannel(
+                          sealContactChannel(
+                            resolveStudioWhatsAppTarget(
+                              db.siteSettings.studioPhone,
+                              db.siteSettings.whatsappChannelUrl,
+                            ),
+                            'whatsapp',
+                          ),
+                          {
+                            message: `Hello Ryt_Nao® Studio, following up on brief reference ${submittedRefId}.`,
+                          },
+                        )
+                      }
+                      className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#5FC99A]/40 bg-[#08090D] px-5 py-2.5 text-xs font-semibold tracking-wider text-[#5FC99A] hover:border-[#5FC99A]"
                     >
-                      Open Direct Email
-                    </a>
+                      <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Open WhatsApp Channel</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        launchEncryptedChannel(
+                          sealContactChannel(db.siteSettings.studioEmail, 'email'),
+                          { subject: `Follow-up (${submittedRefId})` },
+                        )
+                      }
+                      className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-white/15 bg-[#08090D] px-5 py-2.5 text-xs font-semibold tracking-wider text-[#E9E9ED] hover:border-white/30"
+                    >
+                      <Lock className="h-3.5 w-3.5 text-[#9D8BFF]" aria-hidden="true" />
+                      <span>Connect via Encrypted Email</span>
+                    </button>
                   </div>
                 </div>
               ) : (
