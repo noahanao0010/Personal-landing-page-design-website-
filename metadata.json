@@ -1,0 +1,6 @@
+{
+  "name": "Ryt_Nao",
+  "description": "BEYOND DIGITAL. INTO CREATION. Independent Creative Technology Studio & Digital Experience Platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
