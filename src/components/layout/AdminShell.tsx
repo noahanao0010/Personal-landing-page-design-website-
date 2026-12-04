@@ -5,12 +5,15 @@ import {
   ExternalLink,
   FolderKanban,
   Home,
+  Inbox,
   LayoutDashboard,
   Layers,
+  Loader2,
   LogOut,
   Menu,
   Package,
   Settings,
+  ShieldCheck,
   Tag,
   X,
 } from 'lucide-react';
@@ -19,6 +22,7 @@ import { BrandLogo } from '../ui/BrandLogo';
 
 const ADMIN_NAV = [
   { label: 'Dashboard', to: '/admin', icon: LayoutDashboard, end: true },
+  { label: 'Enquiries', to: '/admin/enquiries', icon: Inbox, end: false },
   { label: 'Projects', to: '/admin/projects', icon: FolderKanban, end: false },
   { label: 'Assets', to: '/admin/assets', icon: Package, end: false },
   { label: 'Categories', to: '/admin/categories', icon: Tag, end: false },
@@ -34,7 +38,7 @@ export function AdminShell({
   title: string;
   children: React.ReactNode;
 }) {
-  const { adminUser, logoutDemoAdmin } = useStudio();
+  const { adminUser, authReady, cloudSynced, db, logoutAdmin } = useStudio();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -43,13 +47,26 @@ export function AdminShell({
     setSidebarOpen(false);
   }, [location.pathname]);
 
+  if (!authReady) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#08090D] text-[#E9E9ED]">
+        <Loader2 className="h-6 w-6 animate-spin text-[#9D8BFF]" aria-hidden="true" />
+        <p className="mt-3 font-mono-tech text-xs uppercase tracking-widest text-[#777B89]">
+          Verifying Control Room session...
+        </p>
+      </div>
+    );
+  }
+
   if (!adminUser) {
     return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
   }
 
-  const handleLogout = () => {
-    logoutDemoAdmin();
-    navigate('/admin/login');
+  const newEnquiryCount = db.enquiries.filter((e) => e.status === 'new').length;
+
+  const handleLogout = async () => {
+    await logoutAdmin();
+    navigate('/admin/login', { replace: true });
   };
 
   return (
@@ -63,35 +80,49 @@ export function AdminShell({
         </div>
 
         <div className="border-b border-white/8 px-6 py-3">
-          <p className="font-mono-tech text-[11px] uppercase tracking-widest text-[#9D8BFF]">
-            Control Room · Demo Access
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-mono-tech text-[11px] uppercase tracking-widest text-[#9D8BFF]">
+              Control Room · CMS
+            </p>
+            <ShieldCheck className="h-3.5 w-3.5 text-[#5FC99A]" aria-hidden="true" />
+          </div>
+          <p className="mt-1 text-[11px] text-[#777B89]">
+            {cloudSynced ? 'Cloud Firestore Live' : 'Synchronizing Cloud...'}
           </p>
         </div>
 
         <nav aria-label="Control Room navigation" className="flex-1 space-y-1 p-4">
           {ADMIN_NAV.map((item) => {
             const Icon = item.icon;
+            const showBadge = item.to === '/admin/enquiries' && newEnquiryCount > 0;
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `flex min-h-11 items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                  `flex min-h-11 items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
                     isActive
                       ? 'bg-[#1B1E29] text-[#E9E9ED] ring-1 ring-[#9D8BFF]/40'
                       : 'text-[#777B89] hover:bg-white/5 hover:text-[#E9E9ED]'
                   }`
                 }
               >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{item.label}</span>
+                <span className="flex items-center gap-3">
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{item.label}</span>
+                </span>
+                {showBadge && (
+                  <span className="rounded-md bg-[#9D8BFF]/20 px-2 py-0.5 font-mono-tech text-[11px] font-semibold text-[#9D8BFF]">
+                    {newEnquiryCount}
+                  </span>
+                )}
               </NavLink>
             );
           })}
         </nav>
 
-        <div className="border-t border-white/10 p-4 space-y-2">
+        <div className="space-y-2 border-t border-white/10 p-4">
           <Link
             to="/"
             className="flex min-h-10 items-center justify-between rounded-lg border border-white/10 bg-[#1B1E29]/60 px-3.5 py-2 text-xs font-medium text-[#E9E9ED] transition-colors hover:bg-[#1B1E29]"
@@ -105,7 +136,7 @@ export function AdminShell({
             className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3.5 py-2 text-xs font-medium text-[#ED777F] transition-colors hover:bg-[#ED777F]/10"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Sign out of Demo Mode</span>
+            <span>Sign out</span>
           </button>
         </div>
       </aside>
@@ -133,24 +164,32 @@ export function AdminShell({
             <nav className="flex-1 space-y-1 p-4">
               {ADMIN_NAV.map((item) => {
                 const Icon = item.icon;
+                const showBadge = item.to === '/admin/enquiries' && newEnquiryCount > 0;
                 return (
                   <NavLink
                     key={item.to}
                     to={item.to}
                     end={item.end}
                     className={({ isActive }) =>
-                      `flex min-h-11 items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium ${
+                      `flex min-h-11 items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium ${
                         isActive ? 'bg-[#1B1E29] text-[#E9E9ED]' : 'text-[#777B89]'
                       }`
                     }
                   >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{item.label}</span>
+                    <span className="flex items-center gap-3">
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </span>
+                    {showBadge && (
+                      <span className="rounded-md bg-[#9D8BFF]/20 px-2 py-0.5 font-mono-tech text-[11px] font-semibold text-[#9D8BFF]">
+                        {newEnquiryCount}
+                      </span>
+                    )}
                   </NavLink>
                 );
               })}
             </nav>
-            <div className="border-t border-white/10 p-4 space-y-2">
+            <div className="space-y-2 border-t border-white/10 p-4">
               <Link
                 to="/"
                 className="flex min-h-10 items-center justify-between rounded-lg border border-white/10 px-3 py-2 text-xs text-[#E9E9ED]"
@@ -196,17 +235,19 @@ export function AdminShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex shrink-0 items-center gap-3">
             <span className="hidden font-mono-tech text-xs text-[#777B89] sm:inline">
               {adminUser.email}
             </span>
             <Link
               to="/admin/projects/new"
               aria-label="Create new project"
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#9D8BFF] px-3 sm:px-4 py-2 text-xs font-semibold text-[#08090D] transition-colors hover:bg-[#b1a2ff] whitespace-nowrap"
+              className="inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-[#9D8BFF] px-3 py-2 text-xs font-semibold text-[#08090D] transition-colors hover:bg-[#b1a2ff] sm:px-4"
             >
               <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>New<span className="hidden sm:inline"> Project</span></span>
+              <span>
+                New<span className="hidden sm:inline"> Project</span>
+              </span>
             </Link>
           </div>
         </header>

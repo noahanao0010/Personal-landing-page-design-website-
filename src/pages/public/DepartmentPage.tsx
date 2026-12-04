@@ -64,7 +64,7 @@ export function DepartmentPage({ departmentId }: DepartmentPageProps) {
         <header className="grid grid-cols-1 items-center gap-10 border-b border-white/10 pb-14 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <p className="font-mono-tech text-xs uppercase tracking-[0.14em] text-[#9D8BFF]">
-              Department {department.number} · Demonstration Showcase
+              Department {department.number} · The Laboratory
             </p>
             <h1 className="mt-4 font-display text-[38px] font-bold leading-[1.02] tracking-[-0.03em] text-[#E9E9ED] sm:text-[64px]">
               {department.name}
@@ -138,7 +138,7 @@ export function DepartmentPage({ departmentId }: DepartmentPageProps) {
         {departmentId === 'books' && publishedBooks.length > 0 && (
           <section className="border-b border-white/10 py-14">
             <h2 className="font-heading text-2xl font-semibold text-[#E9E9ED]">
-              Digital Book Publications (Demo Samples)
+              Digital Book Publications
             </h2>
             <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
               {publishedBooks.map((book) => (

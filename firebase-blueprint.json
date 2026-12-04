@@ -1,0 +1,375 @@
+{
+  "entities": {
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global studio configuration, homepage editorial settings, and verified contact channels.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tagline": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "positioning": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "heroHeadline": { "type": "string", "minLength": 4, "maxLength": 140 },
+        "heroSupportingCopy": { "type": "string", "minLength": 12, "maxLength": 500 },
+        "primaryCtaLabel": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "secondaryCtaLabel": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "heroArtworkMode": { "type": "string", "enum": ["interactive_3d", "static_poster"] },
+        "featuredProjectIds": { "type": "array", "description": "Ordered featured project IDs (max 10)." },
+        "visibleDepartmentIds": { "type": "array", "description": "Visible department IDs (max 12)." },
+        "journalPreviewCount": { "type": "integer" },
+        "contactAvailability": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "studioEmail": { "type": "string", "minLength": 5, "maxLength": 160, "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$" },
+        "studioPhone": { "type": "string", "minLength": 7, "maxLength": 40 },
+        "studioLocation": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "aboutIntro": { "type": "string", "minLength": 10, "maxLength": 800 },
+        "aboutPhilosophy": { "type": "string", "minLength": 10, "maxLength": 1200 },
+        "aboutApproach": { "type": "string", "minLength": 10, "maxLength": 1200 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "brandName",
+        "tagline",
+        "positioning",
+        "heroHeadline",
+        "heroSupportingCopy",
+        "primaryCtaLabel",
+        "secondaryCtaLabel",
+        "heroArtworkMode",
+        "featuredProjectIds",
+        "visibleDepartmentIds",
+        "journalPreviewCount",
+        "contactAvailability",
+        "studioEmail",
+        "studioPhone",
+        "aboutIntro",
+        "aboutPhilosophy",
+        "aboutApproach"
+      ]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Studio discipline / department metadata shown in The Laboratory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9\\-]+$" },
+        "route": { "type": "string", "maxLength": 120 },
+        "number": { "type": "string", "maxLength": 10 },
+        "name": { "type": "string", "maxLength": 80 },
+        "shortName": { "type": "string", "maxLength": 40 },
+        "tagline": { "type": "string", "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "artworkDirection": { "type": "string", "maxLength": 500 },
+        "visualKind": { "type": "string", "maxLength": 40 },
+        "accentHex": { "type": "string", "maxLength": 16 },
+        "tools": { "type": "array" },
+        "visible": { "type": "boolean" }
+      },
+      "required": ["id", "slug", "route", "number", "name", "shortName", "tagline", "description", "visualKind", "accentHex", "tools", "visible"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Portfolio case study or internal work-in-progress project.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 140, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "summary": { "type": "string", "minLength": 12, "maxLength": 260 },
+        "description": { "type": "string", "minLength": 30, "maxLength": 8000 },
+        "process": { "type": "string", "minLength": 15, "maxLength": 4000 },
+        "departmentId": { "type": "string", "enum": ["web", "apps", "games", "digital-art", "3d", "ar", "books", "ai"] },
+        "projectType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "tools": { "type": "array" },
+        "tags": { "type": "array" },
+        "role": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "timeline": { "type": "string", "maxLength": 100 },
+        "thumbnail": { "type": "string", "maxLength": 500 },
+        "heroMedia": { "type": "string", "maxLength": 500 },
+        "visualKind": { "type": "string", "maxLength": 40 },
+        "gallery": { "type": "array" },
+        "featured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "lifecycleStage": { "type": "string", "enum": ["concept", "in_development", "prototype", "review", "completed", "archived"] },
+        "liveDemoUrl": { "type": "string", "maxLength": 500 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "seoTitle": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "seoDescription": { "type": "string", "minLength": 12, "maxLength": 320 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "slug",
+        "title",
+        "summary",
+        "description",
+        "process",
+        "departmentId",
+        "projectType",
+        "tools",
+        "tags",
+        "role",
+        "thumbnail",
+        "heroMedia",
+        "visualKind",
+        "gallery",
+        "featured",
+        "status",
+        "lifecycleStage",
+        "seoTitle",
+        "seoDescription",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DigitalAsset": {
+      "title": "DigitalAsset",
+      "description": "Downloadable creative resource, specification bundle, or internal toolkit asset.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["2D Graphics", "Textures", "Icons", "3D Models", "Templates", "AR Resources", "Fonts", "Project Files"] },
+        "fileType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "dimensions": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "fileSize": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "compatibility": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "version": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "license": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "downloadStatus": { "type": "string", "enum": ["available", "license_required", "internal_only"] },
+        "downloadUrl": { "type": "string", "maxLength": 500 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "previewImage": { "type": "string", "maxLength": 500 },
+        "visualKind": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "title",
+        "category",
+        "fileType",
+        "dimensions",
+        "fileSize",
+        "compatibility",
+        "version",
+        "license",
+        "downloadStatus",
+        "description",
+        "visualKind",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Article": {
+      "title": "Article",
+      "description": "Editorial essay or technical journal post.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "maxLength": 160, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "title": { "type": "string", "minLength": 4, "maxLength": 160 },
+        "subtitle": { "type": "string", "minLength": 8, "maxLength": 320 },
+        "category": { "type": "string", "enum": ["Architecture", "Creative Coding", "3D & Shaders", "Studio Notes"] },
+        "author": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "publishedAt": { "type": "string", "maxLength": 64 },
+        "readingTime": { "type": "string", "maxLength": 40 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "visualKind": { "type": "string", "maxLength": 40 },
+        "featured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "blocks": { "type": "array" },
+        "seoTitle": { "type": "string", "maxLength": 160 },
+        "seoDescription": { "type": "string", "maxLength": 320 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "slug",
+        "title",
+        "subtitle",
+        "category",
+        "author",
+        "publishedAt",
+        "readingTime",
+        "visualKind",
+        "featured",
+        "status",
+        "blocks",
+        "seoTitle",
+        "seoDescription",
+        "updatedAt"
+      ]
+    },
+    "Book": {
+      "title": "Book",
+      "description": "Digital monograph or studio design manual.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "maxLength": 160, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "subtitle": { "type": "string", "minLength": 6, "maxLength": 280 },
+        "category": { "type": "string", "enum": ["Technical Monograph", "Design System", "Research"] },
+        "edition": { "type": "string", "maxLength": 80 },
+        "pageCount": { "type": "integer" },
+        "format": { "type": "string", "maxLength": 100 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "visualKind": { "type": "string", "maxLength": 40 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "sampleExcerpt": { "type": "string", "maxLength": 3000 },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "publishedAt": { "type": "string", "maxLength": 64 },
+        "seoTitle": { "type": "string", "maxLength": 160 },
+        "seoDescription": { "type": "string", "maxLength": 320 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "slug",
+        "title",
+        "subtitle",
+        "category",
+        "edition",
+        "pageCount",
+        "format",
+        "visualKind",
+        "summary",
+        "sampleExcerpt",
+        "status",
+        "publishedAt",
+        "seoTitle",
+        "seoDescription",
+        "updatedAt"
+      ]
+    },
+    "Experiment": {
+      "title": "Experiment",
+      "description": "Interactive Playground creative coding study.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "maxLength": 140 },
+        "title": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "engine": { "type": "string", "maxLength": 80 },
+        "supportedDevices": { "type": "string", "maxLength": 120 },
+        "interactiveKind": { "type": "string", "maxLength": 40 },
+        "featured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["draft", "published"] }
+      },
+      "required": ["id", "slug", "title", "category", "summary", "description", "engine", "supportedDevices", "interactiveKind", "featured", "status"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Taxonomy category for projects, assets, or publications.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "slug": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "scope": { "type": "string", "enum": ["project", "asset", "publication"] },
+        "description": { "type": "string", "minLength": 6, "maxLength": 400 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "slug", "scope", "description", "createdAt"]
+    },
+    "ContactEnquiry": {
+      "title": "ContactEnquiry",
+      "description": "Private client inquiry submitted from /contact; readable and mutable only by verified studio admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160, "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$" },
+        "phone": { "type": "string", "maxLength": 40 },
+        "company": { "type": "string", "maxLength": 120 },
+        "projectType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "budgetRange": { "type": "string", "maxLength": 80 },
+        "message": { "type": "string", "minLength": 20, "maxLength": 2000 },
+        "consent": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["new", "reviewed", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "projectType", "message", "consent", "status", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Private Control Room audit trail entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "entityType": { "type": "string", "enum": ["project", "asset", "article", "book", "category", "settings", "enquiry", "session", "admin"] },
+        "entityTitle": { "type": "string", "maxLength": 180 },
+        "actor": { "type": "string", "maxLength": 120 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "action", "entityType", "entityTitle", "actor", "actorUid", "timestamp"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized Control Room administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160, "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["Studio Director", "Studio Admin"] },
+        "addedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "addedByUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Global site configuration and homepage layout settings (canonical document: main)."
+    },
+    "/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Laboratory creative departments."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Studio portfolio projects; public users can read published projects only, admins can read and manage all."
+    },
+    "/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/DigitalAsset" },
+      "description": "Studio Asset Library items; public read, admin write."
+    },
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/Article" },
+      "description": "Journal essays; public users can read published articles only, admins can read and manage all."
+    },
+    "/books/{bookId}": {
+      "schema": { "$ref": "#/entities/Book" },
+      "description": "Digital books; public users can read published books only, admins can read and manage all."
+    },
+    "/experiments/{experimentId}": {
+      "schema": { "$ref": "#/entities/Experiment" },
+      "description": "Interactive Playground modules; public published read, admin write."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Studio categories taxonomy; public read, admin write."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/ContactEnquiry" },
+      "description": "PII-protected client project enquiries. Public visitors can create valid 'new' submissions; only admins can read, list, update, or delete."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Private Control Room audit trail; strictly admin read/create/delete."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Trusted administrator roster; single-doc self-check on get or full admin management."
+    }
+  }
+}

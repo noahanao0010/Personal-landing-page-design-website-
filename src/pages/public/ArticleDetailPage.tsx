@@ -21,7 +21,7 @@ function ArticleDiagram({
           <g>
             {[
               { x: 20, label: '01 Exhibition', sub: 'Public Views' },
-              { x: 255, label: '02 Laboratory', sub: 'Departments & Demos' },
+              { x: 255, label: '02 Laboratory', sub: 'Departments & Lab' },
               { x: 490, label: '03 Control Room', sub: 'Repository CMS' },
             ].map((node, i) => (
               <g key={node.label}>

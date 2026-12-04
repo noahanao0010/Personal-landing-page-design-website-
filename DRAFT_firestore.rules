@@ -1,0 +1,838 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // Global Default-Deny Safety Net
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Hardened Global Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'naoremmihen@gmail.com' ||
+        request.auth.token.email == 'noahanao0010@gmail.com'
+      );
+    }
+
+    function isDelegatedAdmin() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || isDelegatedAdmin();
+    }
+
+    function isValidBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidSlug(val) {
+      return val is string && val.size() >= 2 && val.size() <= 160 && val.matches('^[a-z0-9]+(?:-[a-z0-9]+)*$');
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 5 && val.size() <= 160 && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidStringArray(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 128));
+    }
+
+    function isValidPublishStatus(val) {
+      return val in ['draft', 'published'];
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (called on BOTH create & update)
+    // -------------------------------------------------------------------------
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+        'brandName',
+        'tagline',
+        'positioning',
+        'heroHeadline',
+        'heroSupportingCopy',
+        'primaryCtaLabel',
+        'secondaryCtaLabel',
+        'heroArtworkMode',
+        'featuredProjectIds',
+        'visibleDepartmentIds',
+        'journalPreviewCount',
+        'contactAvailability',
+        'studioEmail',
+        'studioPhone',
+        'aboutIntro',
+        'aboutPhilosophy',
+        'aboutApproach'
+      ]) &&
+      data.keys().hasOnly([
+        'brandName',
+        'tagline',
+        'positioning',
+        'heroHeadline',
+        'heroSupportingCopy',
+        'primaryCtaLabel',
+        'secondaryCtaLabel',
+        'heroArtworkMode',
+        'featuredProjectIds',
+        'visibleDepartmentIds',
+        'journalPreviewCount',
+        'contactAvailability',
+        'studioEmail',
+        'studioPhone',
+        'studioLocation',
+        'aboutIntro',
+        'aboutPhilosophy',
+        'aboutApproach',
+        'updatedAt',
+        'updatedByUid'
+      ]) &&
+      isValidBoundedString(data.brandName, 1, 80) &&
+      isValidBoundedString(data.tagline, 2, 140) &&
+      isValidBoundedString(data.positioning, 2, 160) &&
+      isValidBoundedString(data.heroHeadline, 4, 140) &&
+      isValidBoundedString(data.heroSupportingCopy, 12, 500) &&
+      isValidBoundedString(data.primaryCtaLabel, 2, 40) &&
+      isValidBoundedString(data.secondaryCtaLabel, 2, 40) &&
+      data.heroArtworkMode in ['interactive_3d', 'static_poster'] &&
+      isValidStringArray(data.featuredProjectIds, 10) &&
+      data.featuredProjectIds.size() >= 1 &&
+      isValidStringArray(data.visibleDepartmentIds, 12) &&
+      data.visibleDepartmentIds.size() >= 1 &&
+      data.journalPreviewCount is int &&
+      data.journalPreviewCount >= 1 &&
+      data.journalPreviewCount <= 6 &&
+      isValidBoundedString(data.contactAvailability, 2, 160) &&
+      isValidEmail(data.studioEmail) &&
+      isValidBoundedString(data.studioPhone, 7, 40) &&
+      isValidOptionalString(data, 'studioLocation', 160) &&
+      isValidBoundedString(data.aboutIntro, 10, 800) &&
+      isValidBoundedString(data.aboutPhilosophy, 10, 1200) &&
+      isValidBoundedString(data.aboutApproach, 10, 1200) &&
+      isValidOptionalString(data, 'updatedAt', 64) &&
+      isValidOptionalString(data, 'updatedByUid', 128);
+    }
+
+    function isValidDepartment(data, departmentId) {
+      return data.keys().hasAll([
+        'id',
+        'slug',
+        'route',
+        'number',
+        'name',
+        'shortName',
+        'tagline',
+        'description',
+        'artworkDirection',
+        'visualKind',
+        'accentHex',
+        'tools',
+        'visible'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'slug',
+        'route',
+        'number',
+        'name',
+        'shortName',
+        'tagline',
+        'description',
+        'artworkDirection',
+        'visualKind',
+        'accentHex',
+        'tools',
+        'visible',
+        'updatedAt'
+      ]) &&
+      data.id == departmentId &&
+      isValidId(data.id) &&
+      isValidSlug(data.slug) &&
+      isValidBoundedString(data.route, 2, 120) &&
+      isValidBoundedString(data.number, 1, 10) &&
+      isValidBoundedString(data.name, 2, 80) &&
+      isValidBoundedString(data.shortName, 1, 40) &&
+      isValidBoundedString(data.tagline, 4, 240) &&
+      isValidBoundedString(data.description, 10, 1500) &&
+      isValidBoundedString(data.artworkDirection, 4, 500) &&
+      isValidBoundedString(data.visualKind, 2, 40) &&
+      isValidBoundedString(data.accentHex, 4, 16) &&
+      isValidStringArray(data.tools, 20) &&
+      data.visible is bool &&
+      isValidOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidProject(data, projectId) {
+      return data.keys().hasAll([
+        'id',
+        'slug',
+        'title',
+        'summary',
+        'description',
+        'process',
+        'departmentId',
+        'projectType',
+        'tools',
+        'tags',
+        'role',
+        'thumbnail',
+        'heroMedia',
+        'visualKind',
+        'gallery',
+        'featured',
+        'status',
+        'lifecycleStage',
+        'seoTitle',
+        'seoDescription',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'slug',
+        'title',
+        'summary',
+        'description',
+        'process',
+        'departmentId',
+        'projectType',
+        'tools',
+        'tags',
+        'role',
+        'timeline',
+        'thumbnail',
+        'heroMedia',
+        'visualKind',
+        'gallery',
+        'featured',
+        'status',
+        'lifecycleStage',
+        'liveDemoUrl',
+        'sourceUrl',
+        'seoTitle',
+        'seoDescription',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.id == projectId &&
+      isValidId(data.id) &&
+      isValidSlug(data.slug) &&
+      isValidBoundedString(data.title, 3, 120) &&
+      isValidBoundedString(data.summary, 12, 260) &&
+      isValidBoundedString(data.description, 30, 8000) &&
+      isValidBoundedString(data.process, 15, 4000) &&
+      data.departmentId in ['web', 'apps', 'games', 'digital-art', '3d', 'ar', 'books', 'ai'] &&
+      isValidBoundedString(data.projectType, 2, 80) &&
+      isValidStringArray(data.tools, 20) &&
+      data.tools.size() >= 1 &&
+      isValidStringArray(data.tags, 20) &&
+      isValidBoundedString(data.role, 2, 120) &&
+      isValidOptionalString(data, 'timeline', 100) &&
+      isValidBoundedString(data.thumbnail, 0, 500) &&
+      isValidBoundedString(data.heroMedia, 0, 500) &&
+      isValidBoundedString(data.visualKind, 2, 40) &&
+      data.gallery is list &&
+      data.gallery.size() <= 12 &&
+      (data.gallery.size() == 0 || (
+        data.gallery[0] is map &&
+        data.gallery[0].keys().hasOnly(['id', 'caption', 'imageUrl', 'visualKind', 'aspect'])
+      )) &&
+      data.featured is bool &&
+      isValidPublishStatus(data.status) &&
+      data.lifecycleStage in ['concept', 'in_development', 'prototype', 'review', 'completed', 'archived'] &&
+      isValidOptionalString(data, 'liveDemoUrl', 500) &&
+      isValidOptionalString(data, 'sourceUrl', 500) &&
+      isValidBoundedString(data.seoTitle, 3, 160) &&
+      isValidBoundedString(data.seoDescription, 12, 320) &&
+      isValidBoundedString(data.createdAt, 10, 64) &&
+      isValidBoundedString(data.updatedAt, 10, 64);
+    }
+
+    function isValidAsset(data, assetId) {
+      return data.keys().hasAll([
+        'id',
+        'title',
+        'category',
+        'fileType',
+        'dimensions',
+        'fileSize',
+        'compatibility',
+        'version',
+        'license',
+        'downloadStatus',
+        'description',
+        'visualKind',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'title',
+        'category',
+        'fileType',
+        'dimensions',
+        'fileSize',
+        'compatibility',
+        'version',
+        'license',
+        'downloadStatus',
+        'downloadUrl',
+        'description',
+        'previewImage',
+        'visualKind',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.id == assetId &&
+      isValidId(data.id) &&
+      isValidBoundedString(data.title, 3, 140) &&
+      data.category in ['2D Graphics', 'Textures', 'Icons', '3D Models', 'Templates', 'AR Resources', 'Fonts', 'Project Files'] &&
+      isValidBoundedString(data.fileType, 2, 60) &&
+      isValidBoundedString(data.dimensions, 2, 100) &&
+      isValidBoundedString(data.fileSize, 2, 40) &&
+      isValidBoundedString(data.compatibility, 2, 140) &&
+      isValidBoundedString(data.version, 2, 32) &&
+      isValidBoundedString(data.license, 2, 140) &&
+      data.downloadStatus in ['available', 'license_required', 'internal_only'] &&
+      isValidOptionalString(data, 'downloadUrl', 500) &&
+      isValidBoundedString(data.description, 10, 1500) &&
+      isValidOptionalString(data, 'previewImage', 500) &&
+      isValidBoundedString(data.visualKind, 2, 40) &&
+      isValidBoundedString(data.createdAt, 10, 64) &&
+      isValidBoundedString(data.updatedAt, 10, 64);
+    }
+
+    function isValidArticle(data, articleId) {
+      return data.keys().hasAll([
+        'id',
+        'slug',
+        'title',
+        'subtitle',
+        'category',
+        'author',
+        'publishedAt',
+        'readingTime',
+        'visualKind',
+        'featured',
+        'status',
+        'blocks',
+        'seoTitle',
+        'seoDescription',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'slug',
+        'title',
+        'subtitle',
+        'category',
+        'author',
+        'publishedAt',
+        'readingTime',
+        'coverImage',
+        'visualKind',
+        'featured',
+        'status',
+        'blocks',
+        'seoTitle',
+        'seoDescription',
+        'updatedAt'
+      ]) &&
+      data.id == articleId &&
+      isValidId(data.id) &&
+      isValidSlug(data.slug) &&
+      isValidBoundedString(data.title, 4, 160) &&
+      isValidBoundedString(data.subtitle, 8, 320) &&
+      data.category in ['Architecture', 'Creative Coding', '3D & Shaders', 'Studio Notes'] &&
+      isValidBoundedString(data.author, 2, 100) &&
+      isValidBoundedString(data.publishedAt, 4, 64) &&
+      isValidBoundedString(data.readingTime, 3, 40) &&
+      isValidOptionalString(data, 'coverImage', 500) &&
+      isValidBoundedString(data.visualKind, 2, 40) &&
+      data.featured is bool &&
+      isValidPublishStatus(data.status) &&
+      data.blocks is list &&
+      data.blocks.size() >= 1 &&
+      data.blocks.size() <= 40 &&
+      data.blocks[0] is map &&
+      data.blocks[0].keys().hasAll(['type']) &&
+      data.blocks[0].keys().hasOnly(['type', 'id', 'text', 'attribution', 'language', 'filename', 'code', 'title', 'caption', 'diagramKey']) &&
+      isValidBoundedString(data.seoTitle, 3, 160) &&
+      isValidBoundedString(data.seoDescription, 10, 320) &&
+      isValidBoundedString(data.updatedAt, 10, 64);
+    }
+
+    function isValidBook(data, bookId) {
+      return data.keys().hasAll([
+        'id',
+        'slug',
+        'title',
+        'subtitle',
+        'category',
+        'edition',
+        'pageCount',
+        'format',
+        'visualKind',
+        'summary',
+        'sampleExcerpt',
+        'status',
+        'publishedAt',
+        'seoTitle',
+        'seoDescription',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'slug',
+        'title',
+        'subtitle',
+        'category',
+        'edition',
+        'pageCount',
+        'format',
+        'coverImage',
+        'visualKind',
+        'summary',
+        'sampleExcerpt',
+        'status',
+        'publishedAt',
+        'seoTitle',
+        'seoDescription',
+        'updatedAt'
+      ]) &&
+      data.id == bookId &&
+      isValidId(data.id) &&
+      isValidSlug(data.slug) &&
+      isValidBoundedString(data.title, 3, 140) &&
+      isValidBoundedString(data.subtitle, 6, 280) &&
+      data.category in ['Technical Monograph', 'Design System', 'Research'] &&
+      isValidBoundedString(data.edition, 2, 80) &&
+      data.pageCount is int &&
+      data.pageCount >= 4 &&
+      data.pageCount <= 2000 &&
+      isValidBoundedString(data.format, 2, 100) &&
+      isValidOptionalString(data, 'coverImage', 500) &&
+      isValidBoundedString(data.visualKind, 2, 40) &&
+      isValidBoundedString(data.summary, 15, 1000) &&
+      isValidBoundedString(data.sampleExcerpt, 20, 3000) &&
+      isValidPublishStatus(data.status) &&
+      isValidBoundedString(data.publishedAt, 4, 64) &&
+      isValidBoundedString(data.seoTitle, 3, 160) &&
+      isValidBoundedString(data.seoDescription, 10, 320) &&
+      isValidBoundedString(data.updatedAt, 10, 64);
+    }
+
+    function isValidExperiment(data, experimentId) {
+      return data.keys().hasAll([
+        'id',
+        'slug',
+        'title',
+        'category',
+        'summary',
+        'description',
+        'engine',
+        'supportedDevices',
+        'interactiveKind',
+        'featured',
+        'status'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'slug',
+        'title',
+        'category',
+        'summary',
+        'description',
+        'engine',
+        'supportedDevices',
+        'interactiveKind',
+        'featured',
+        'status'
+      ]) &&
+      data.id == experimentId &&
+      isValidId(data.id) &&
+      isValidSlug(data.slug) &&
+      isValidBoundedString(data.title, 3, 140) &&
+      data.category in ['Generative Art', 'Particles', 'Interactive Typography', 'WebGL / Spatial'] &&
+      isValidBoundedString(data.summary, 10, 400) &&
+      isValidBoundedString(data.description, 15, 1500) &&
+      isValidBoundedString(data.engine, 2, 80) &&
+      isValidBoundedString(data.supportedDevices, 2, 120) &&
+      data.interactiveKind in ['harmonic_field', 'particle_constellation', 'kinetic_type', 'shader_lattice'] &&
+      data.featured is bool &&
+      isValidPublishStatus(data.status);
+    }
+
+    function isValidCategory(data, categoryId) {
+      return data.keys().hasAll(['id', 'name', 'slug', 'scope', 'description', 'createdAt']) &&
+      data.keys().hasOnly(['id', 'name', 'slug', 'scope', 'description', 'createdAt']) &&
+      data.id == categoryId &&
+      isValidId(data.id) &&
+      isValidBoundedString(data.name, 2, 60) &&
+      isValidSlug(data.slug) &&
+      data.scope in ['project', 'asset', 'publication'] &&
+      isValidBoundedString(data.description, 6, 400) &&
+      isValidBoundedString(data.createdAt, 10, 64);
+    }
+
+    function isValidEnquiry(data, enquiryId) {
+      return data.keys().hasAll([
+        'id',
+        'name',
+        'email',
+        'projectType',
+        'message',
+        'consent',
+        'status',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'name',
+        'email',
+        'phone',
+        'company',
+        'projectType',
+        'budgetRange',
+        'message',
+        'consent',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.id == enquiryId &&
+      isValidId(data.id) &&
+      isValidBoundedString(data.name, 2, 100) &&
+      isValidEmail(data.email) &&
+      isValidOptionalString(data, 'phone', 40) &&
+      isValidOptionalString(data, 'company', 120) &&
+      isValidBoundedString(data.projectType, 2, 80) &&
+      isValidOptionalString(data, 'budgetRange', 80) &&
+      isValidBoundedString(data.message, 20, 2000) &&
+      data.consent is bool &&
+      data.consent == true &&
+      data.status in ['new', 'reviewed', 'archived'] &&
+      data.createdAt is timestamp &&
+      (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidActivityLog(data, logId) {
+      return data.keys().hasAll([
+        'id',
+        'action',
+        'entityType',
+        'entityTitle',
+        'actor',
+        'actorUid',
+        'timestamp'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'action',
+        'entityType',
+        'entityTitle',
+        'actor',
+        'actorUid',
+        'timestamp'
+      ]) &&
+      data.id == logId &&
+      isValidId(data.id) &&
+      isValidBoundedString(data.action, 2, 140) &&
+      data.entityType in ['project', 'asset', 'article', 'book', 'category', 'settings', 'enquiry', 'session', 'admin'] &&
+      isValidBoundedString(data.entityTitle, 1, 180) &&
+      isValidBoundedString(data.actor, 1, 120) &&
+      data.actorUid == request.auth.uid &&
+      data.timestamp is timestamp &&
+      data.timestamp == request.time;
+    }
+
+    function isValidAdminMember(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'addedByUid', 'createdAt']) &&
+      data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'addedByUid', 'createdAt']) &&
+      data.uid == adminUid &&
+      isValidId(data.uid) &&
+      isValidEmail(data.email) &&
+      isValidBoundedString(data.displayName, 2, 100) &&
+      data.role in ['Studio Director', 'Studio Admin'] &&
+      isValidId(data.addedByUid) &&
+      data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Rules
+    // -------------------------------------------------------------------------
+    match /siteSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if existing().brandName is string;
+      allow create: if isValidId(settingId) && isValidSiteSettings(incoming()) && isAdmin();
+      allow update: if isValidId(settingId) && isValidSiteSettings(incoming()) && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'brandName',
+          'tagline',
+          'positioning',
+          'heroHeadline',
+          'heroSupportingCopy',
+          'primaryCtaLabel',
+          'secondaryCtaLabel',
+          'heroArtworkMode',
+          'featuredProjectIds',
+          'visibleDepartmentIds',
+          'journalPreviewCount',
+          'contactAvailability',
+          'studioEmail',
+          'studioPhone',
+          'studioLocation',
+          'aboutIntro',
+          'aboutPhilosophy',
+          'aboutApproach',
+          'updatedAt',
+          'updatedByUid'
+        ]);
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /departments/{departmentId} {
+      allow get: if isValidId(departmentId);
+      allow list: if existing().visible == true || isAdmin();
+      allow create: if isValidId(departmentId) && isValidDepartment(incoming(), departmentId) && isAdmin();
+      allow update: if isValidId(departmentId) && isValidDepartment(incoming(), departmentId) && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug',
+          'route',
+          'number',
+          'name',
+          'shortName',
+          'tagline',
+          'description',
+          'artworkDirection',
+          'visualKind',
+          'accentHex',
+          'tools',
+          'visible',
+          'updatedAt'
+        ]) &&
+        incoming().id == existing().id;
+      allow delete: if isValidId(departmentId) && isAdmin();
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isValidId(projectId) && isValidProject(incoming(), projectId) && isAdmin();
+      allow update: if isValidId(projectId) && isValidProject(incoming(), projectId) && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug',
+          'title',
+          'summary',
+          'description',
+          'process',
+          'departmentId',
+          'projectType',
+          'tools',
+          'tags',
+          'role',
+          'timeline',
+          'thumbnail',
+          'heroMedia',
+          'visualKind',
+          'gallery',
+          'featured',
+          'status',
+          'lifecycleStage',
+          'liveDemoUrl',
+          'sourceUrl',
+          'seoTitle',
+          'seoDescription',
+          'updatedAt'
+        ]) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(projectId) && isAdmin();
+    }
+
+    match /assets/{assetId} {
+      allow get: if isValidId(assetId);
+      allow list: if existing().downloadStatus in ['available', 'license_required', 'internal_only'];
+      allow create: if isValidId(assetId) && isValidAsset(incoming(), assetId) && isAdmin();
+      allow update: if isValidId(assetId) && isValidAsset(incoming(), assetId) && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'category',
+          'fileType',
+          'dimensions',
+          'fileSize',
+          'compatibility',
+          'version',
+          'license',
+          'downloadStatus',
+          'downloadUrl',
+          'description',
+          'previewImage',
+          'visualKind',
+          'updatedAt'
+        ]) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(assetId) && isAdmin();
+    }
+
+    match /articles/{articleId} {
+      allow get: if isValidId(articleId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isValidId(articleId) && isValidArticle(incoming(), articleId) && isAdmin();
+      allow update: if isValidId(articleId) && isValidArticle(incoming(), articleId) && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug',
+          'title',
+          'subtitle',
+          'category',
+          'author',
+          'publishedAt',
+          'readingTime',
+          'coverImage',
+          'visualKind',
+          'featured',
+          'status',
+          'blocks',
+          'seoTitle',
+          'seoDescription',
+          'updatedAt'
+        ]) &&
+        incoming().id == existing().id;
+      allow delete: if isValidId(articleId) && isAdmin();
+    }
+
+    match /books/{bookId} {
+      allow get: if isValidId(bookId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isValidId(bookId) && isValidBook(incoming(), bookId) && isAdmin();
+      allow update: if isValidId(bookId) && isValidBook(incoming(), bookId) && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug',
+          'title',
+          'subtitle',
+          'category',
+          'edition',
+          'pageCount',
+          'format',
+          'coverImage',
+          'visualKind',
+          'summary',
+          'sampleExcerpt',
+          'status',
+          'publishedAt',
+          'seoTitle',
+          'seoDescription',
+          'updatedAt'
+        ]) &&
+        incoming().id == existing().id;
+      allow delete: if isValidId(bookId) && isAdmin();
+    }
+
+    match /experiments/{experimentId} {
+      allow get: if isValidId(experimentId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isValidId(experimentId) && isValidExperiment(incoming(), experimentId) && isAdmin();
+      allow update: if isValidId(experimentId) && isValidExperiment(incoming(), experimentId) && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug',
+          'title',
+          'category',
+          'summary',
+          'description',
+          'engine',
+          'supportedDevices',
+          'interactiveKind',
+          'featured',
+          'status'
+        ]) &&
+        incoming().id == existing().id;
+      allow delete: if isValidId(experimentId) && isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if existing().scope in ['project', 'asset', 'publication'];
+      allow create: if isValidId(categoryId) && isValidCategory(incoming(), categoryId) && isAdmin();
+      allow update: if isValidId(categoryId) && isValidCategory(incoming(), categoryId) && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'scope', 'description']) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /enquiries/{enquiryId} {
+      // Strictly PII-isolated: only verified admins can inspect, query, update, or delete enquiries.
+      allow get: if isValidId(enquiryId) && isAdmin();
+      allow list: if isAdmin();
+      // Public client contact brief submission: strict schema + terminal initial state + server time.
+      allow create: if isValidId(enquiryId) &&
+        isValidEnquiry(incoming(), enquiryId) &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time &&
+        !('updatedAt' in incoming());
+      // Admin status transitions only (new -> reviewed -> archived) with immutable client payload.
+      allow update: if isValidId(enquiryId) &&
+        isValidEnquiry(incoming(), enquiryId) &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(enquiryId) && isAdmin();
+    }
+
+    match /activityLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isValidActivityLog(incoming(), logId) && isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    match /admins/{adminUid} {
+      // Users may check only their own UID doc to verify delegated admin role; never list all admins publicly.
+      allow get: if isValidId(adminUid) && isVerifiedUser() && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) && isValidAdminMember(incoming(), adminUid) && isAdmin() &&
+        incoming().addedByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(adminUid) && isValidAdminMember(incoming(), adminUid) && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role']) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().addedByUid == existing().addedByUid &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(adminUid) && isAdmin() && adminUid != request.auth.uid;
+    }
+  }
+}

@@ -37,7 +37,7 @@ export function JournalPage() {
       <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
         <header className="border-b border-white/10 pb-10">
           <p className="font-mono-tech text-xs uppercase tracking-[0.14em] text-[#9D8BFF]">
-            Editorial &amp; Research · Demonstration Entries
+            Editorial &amp; Research · Studio Notes
           </p>
           <h1 className="mt-4 font-display text-[38px] font-bold leading-none tracking-[-0.03em] text-[#E9E9ED] sm:text-[72px]">
             Journal

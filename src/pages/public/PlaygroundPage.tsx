@@ -569,7 +569,7 @@ export function PlaygroundPage() {
                     </p>
                   </div>
                   <div className="mt-6 flex items-center justify-between border-t border-white/8 pt-4">
-                    <span className="text-xs text-[#777B89]">Demo Experiment</span>
+                    <span className="text-xs text-[#777B89]">Interactive Experiment</span>
                     <button
                       type="button"
                       onClick={() => handleLaunch(exp)}

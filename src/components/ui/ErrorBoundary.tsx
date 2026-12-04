@@ -11,6 +11,26 @@ interface ErrorBoundaryState {
   errorMessage: string;
 }
 
+function formatReadableError(rawMessage: string): string {
+  if (!rawMessage) return 'An unexpected rendering issue occurred.';
+  if (rawMessage.startsWith('{') && rawMessage.includes('"operationType"')) {
+    try {
+      const parsed = JSON.parse(rawMessage) as {
+        error?: string;
+        operationType?: string;
+        path?: string;
+      };
+      if (parsed.error?.toLowerCase().includes('permission')) {
+        return 'Access to this cloud record was denied by Firestore security rules. Ensure you are signed in with an authorized studio Google account.';
+      }
+      return parsed.error || 'A cloud database request could not be completed.';
+    } catch {
+      return rawMessage;
+    }
+  }
+  return rawMessage;
+}
+
 export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props);
@@ -20,7 +40,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
-      errorMessage: error.message || 'An unexpected rendering issue occurred.',
+      errorMessage: formatReadableError(error.message),
     };
   }
 

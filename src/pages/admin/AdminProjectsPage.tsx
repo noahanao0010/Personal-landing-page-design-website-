@@ -3,7 +3,11 @@ import { Link } from 'react-router-dom';
 import { Edit3, ExternalLink, Plus, Search, Trash2 } from 'lucide-react';
 import { AdminShell } from '../../components/layout/AdminShell';
 import { useStudio } from '../../context/StudioContext';
-import { filterAndSortProjects, studioRepo } from '../../services/studioRepository';
+import {
+  deleteProjectInFirestore,
+  toggleProjectStatusInFirestore,
+} from '../../services/firestoreStudioService';
+import { filterAndSortProjects } from '../../services/studioRepository';
 import { DepartmentId, Project, PublishStatus } from '../../types/studio';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { formatLifecycleStage } from '../../components/ui/ProjectCard';
@@ -15,6 +19,7 @@ export function AdminProjectsPage() {
   const [statusFilter, setStatusFilter] = useState<PublishStatus | 'all'>('all');
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
   const [toggleTarget, setToggleTarget] = useState<Project | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const projects = useMemo(
     () =>
@@ -27,26 +32,48 @@ export function AdminProjectsPage() {
     [db.projects, search, departmentFilter, statusFilter],
   );
 
-  const confirmDelete = () => {
-    if (!deleteTarget) return;
-    studioRepo.deleteProject(deleteTarget.id);
-    pushToast({
-      tone: 'info',
-      title: 'Project deleted',
-      description: `"${deleteTarget.title}" removed from demo workspace.`,
-    });
-    setDeleteTarget(null);
+  const confirmDelete = async () => {
+    if (!deleteTarget || saving) return;
+    setSaving(true);
+    try {
+      await deleteProjectInFirestore(deleteTarget, db.siteSettings);
+      pushToast({
+        tone: 'info',
+        title: 'Project deleted',
+        description: `"${deleteTarget.title}" removed from Cloud Firestore.`,
+      });
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Delete failed',
+        description: err instanceof Error ? err.message : 'Could not delete project.',
+      });
+    } finally {
+      setSaving(false);
+      setDeleteTarget(null);
+    }
   };
 
-  const confirmToggleStatus = () => {
-    if (!toggleTarget) return;
-    const updated = studioRepo.toggleProjectStatus(toggleTarget.id);
-    pushToast({
-      tone: 'success',
-      title: updated.status === 'published' ? 'Project published' : 'Moved to draft',
-      description: `"${updated.title}" is now ${updated.status}.`,
-    });
-    setToggleTarget(null);
+  const confirmToggleStatus = async () => {
+    if (!toggleTarget || saving) return;
+    setSaving(true);
+    try {
+      const nextStatus = await toggleProjectStatusInFirestore(toggleTarget);
+      pushToast({
+        tone: 'success',
+        title: nextStatus === 'published' ? 'Project published' : 'Moved to draft',
+        description: `"${toggleTarget.title}" is now ${nextStatus}.`,
+      });
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Status update failed',
+        description: err instanceof Error ? err.message : 'Could not update project status.',
+      });
+    } finally {
+      setSaving(false);
+      setToggleTarget(null);
+    }
   };
 
   return (
@@ -261,7 +288,7 @@ export function AdminProjectsPage() {
         title="Delete project?"
         description={
           deleteTarget
-            ? `This will remove "${deleteTarget.title}" from the local demonstration repository.`
+            ? `This will permanently delete "${deleteTarget.title}" from Cloud Firestore.`
             : ''
         }
         confirmLabel="Delete Project"

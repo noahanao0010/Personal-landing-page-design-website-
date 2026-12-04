@@ -1,44 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createSeedDatabase } from '../data/seed';
 import {
-  STORAGE_KEY,
-  StudioRepository,
-  StorageAdapter,
-  filterAndSortProjects,
-} from './studioRepository';
-import {
+  adminMemberSchema,
+  assetInputSchema,
   contactEnquirySchema,
   projectInputSchema,
   slugify,
+  studioProfileSettingsSchema,
 } from '../lib/validation';
+import {
+  buildAssetDownloadPackage,
+  filterAndSortAssets,
+  filterAndSortProjects,
+  filterPublishedArticles,
+  stripUndefined,
+} from './studioRepository';
 
-class MockStorage implements StorageAdapter {
-  private data = new Map<string, string>();
-  getItem(key: string): string | null {
-    return this.data.get(key) ?? null;
-  }
-  setItem(key: string, value: string): void {
-    this.data.set(key, value);
-  }
-  removeItem(key: string): void {
-    this.data.delete(key);
-  }
-}
-
-test('recovers safely from malformed stored JSON by restoring seed data', () => {
-  const storage = new MockStorage();
-  storage.setItem(STORAGE_KEY, '{corrupted_json');
-  const repo = new StudioRepository(storage);
-
-  const db = repo.loadDatabase();
-  assert.equal(db.departments.length, 8);
-  assert.ok(db.projects.length >= 8);
-  assert.equal(db.siteSettings.brandName, 'Ryt_Nao®');
+test('seed catalog initializes Ryt_Nao production profile and collections', () => {
+  const seed = createSeedDatabase();
+  assert.equal(seed.siteSettings.brandName, 'Ryt_Nao®');
+  assert.equal(seed.siteSettings.studioEmail, 'noahanao0010@gmail.com');
+  assert.equal(seed.siteSettings.studioPhone, '+91 7086632286');
+  assert.equal(seed.departments.length, 8);
+  assert.ok(seed.projects.length >= 8);
+  assert.ok(seed.assets.length >= 4);
+  assert.ok(seed.articles.length >= 3);
+  assert.ok(seed.books.length >= 2);
 });
 
 test('filterAndSortProjects filters by department, status, search query, and sort order', () => {
-  const repo = new StudioRepository(new MockStorage());
-  const all = repo.loadDatabase().projects;
+  const all = createSeedDatabase().projects;
 
   const published3d = filterAndSortProjects(all, {
     departmentId: '3d',
@@ -61,79 +53,105 @@ test('filterAndSortProjects filters by department, status, search query, and sor
   assert.equal(searchMatches[0].departmentId, 'games');
 });
 
-test('project CRUD lifecycle updates counts, toggles draft/published, and resets cleanly', () => {
-  const repo = new StudioRepository(new MockStorage());
-  const initialCount = repo.loadDatabase().projects.length;
+test('filterAndSortAssets and filterPublishedArticles return expected subsets', () => {
+  const seed = createSeedDatabase();
 
-  const created = repo.upsertProject({
-    title: 'Kinetic Glass Prototype',
-    slug: 'kinetic-glass-prototype',
-    summary: 'Interactive glass study for testing repository lifecycle.',
-    description: 'Detailed architectural description of the kinetic glass prototype.',
-    process: 'Sketched geometry and verified optical reflections.',
-    departmentId: 'web',
-    projectType: 'Web Experiment (Demo)',
-    tools: ['TypeScript', 'Three.js'],
-    tags: ['Glass'],
-    role: 'Creative Engineer',
-    timeline: 'Test Run',
-    thumbnail: '/src/assets/images/project_kinetic_web_1796368598092.jpg',
-    heroMedia: '/src/assets/images/project_kinetic_web_1796368598092.jpg',
-    visualKind: 'image',
-    gallery: [],
-    featured: false,
-    status: 'draft',
-    lifecycleStage: 'prototype',
-    seoTitle: 'Kinetic Glass Prototype',
-    seoDescription: 'Test SEO description for prototype.',
-  });
+  const models = filterAndSortAssets(seed.assets, { category: '3D Models' });
+  assert.ok(models.length >= 1);
+  assert.ok(models.every((a) => a.category === '3D Models'));
 
-  assert.equal(repo.loadDatabase().projects.length, initialCount + 1);
-  assert.equal(repo.getProjectBySlug('kinetic-glass-prototype', false), undefined);
-  assert.ok(repo.getProjectBySlug('kinetic-glass-prototype', true));
-
-  const published = repo.toggleProjectStatus(created.id);
-  assert.equal(published.status, 'published');
-  assert.ok(repo.getProjectBySlug('kinetic-glass-prototype', false));
-
-  repo.deleteProject(created.id);
-  assert.equal(repo.loadDatabase().projects.length, initialCount);
-
-  repo.updateSiteSettings({ heroHeadline: 'CUSTOM HEADLINE TEST' });
-  assert.equal(repo.loadDatabase().siteSettings.heroHeadline, 'CUSTOM HEADLINE TEST');
-
-  const reset = repo.resetDemoData();
-  assert.equal(reset.siteSettings.heroHeadline, 'BEYOND DIGITAL. INTO CREATION.');
+  const publishedOnly = filterPublishedArticles(seed.articles, false);
+  assert.ok(publishedOnly.every((a) => a.status === 'published'));
 });
 
-test('contact enquiry validation and duplicate submission protection work reliably', () => {
-  const invalid = contactEnquirySchema.safeParse({
+test('stripUndefined recursively removes undefined keys for Firestore payloads', () => {
+  const cleaned = stripUndefined({
+    title: 'Obsidian',
+    liveDemoUrl: undefined,
+    nested: { a: 1, b: undefined },
+    items: [{ id: '1', opt: undefined }],
+  });
+
+  assert.equal('liveDemoUrl' in cleaned, false);
+  assert.equal('b' in cleaned.nested, false);
+  assert.equal('opt' in cleaned.items[0], false);
+  assert.equal(cleaned.nested.a, 1);
+});
+
+test('buildAssetDownloadPackage builds SVG vector deliverables and JSON studio specs', () => {
+  const seed = createSeedDatabase();
+  const svgAsset = seed.assets.find((a) => a.fileType.toUpperCase().includes('SVG'));
+  assert.ok(svgAsset);
+  const svgPkg = buildAssetDownloadPackage(svgAsset);
+  assert.match(svgPkg.filename, /\.svg$/);
+  assert.match(svgPkg.content, /<svg/);
+
+  const nonSvgAsset = seed.assets.find((a) => !a.fileType.toUpperCase().includes('SVG'));
+  assert.ok(nonSvgAsset);
+  const jsonPkg = buildAssetDownloadPackage(nonSvgAsset);
+  assert.match(jsonPkg.filename, /-spec\.json$/);
+  const parsed = JSON.parse(jsonPkg.content) as { title: string; studio: string };
+  assert.equal(parsed.title, nonSvgAsset.title);
+  assert.match(parsed.studio, /Ryt_Nao/);
+});
+
+test('validation schemas enforce contact enquiries, assets, studio settings, and admin delegation', () => {
+  const badEnquiry = contactEnquirySchema.safeParse({
     name: 'A',
     email: 'invalid-email',
     projectType: '',
     message: 'too short',
     consent: false,
   });
-  assert.equal(invalid.success, false);
+  assert.equal(badEnquiry.success, false);
 
-  const valid = contactEnquirySchema.safeParse({
+  const validEnquiry = contactEnquirySchema.safeParse({
     name: 'Jordan Lee',
-    email: 'jordan@example.com',
+    email: 'jordan@studio-client.com',
+    phone: '+91 7086632286',
+    company: 'Atelier North',
     projectType: '3D Models',
-    budgetRange: 'Exploratory',
-    message: 'Exploring a dark interactive 3D exhibition concept for an architecture showcase.',
+    budgetRange: '$10k – $25k',
+    message: 'Commissioning an interactive 3D exhibition platform for our architectural retrospective.',
     consent: true,
   });
-  assert.equal(valid.success, true);
+  assert.equal(validEnquiry.success, true);
 
-  const repo = new StudioRepository(new MockStorage());
-  if (valid.success) {
-    repo.submitEnquiry(valid.data);
-    assert.throws(
-      () => repo.submitEnquiry(valid.data),
-      /Duplicate submission detected/,
-    );
-  }
+  const validAsset = assetInputSchema.safeParse({
+    title: 'Orbital Glass Kit',
+    category: '3D Models',
+    fileType: 'GLB',
+    dimensions: '14,000 tris',
+    fileSize: '2.4 MB',
+    compatibility: 'Three.js, Blender',
+    version: 'v1.2',
+    license: 'Ryt_Nao Commercial License',
+    downloadStatus: 'available',
+    description: 'Clean real-time glass shader and geometry kit ready for WebGL scenes.',
+  });
+  assert.equal(validAsset.success, true);
+
+  const validProfile = studioProfileSettingsSchema.safeParse({
+    brandName: 'Ryt_Nao®',
+    tagline: 'BEYOND DIGITAL. INTO CREATION.',
+    positioning: 'Independent Creative Technology Studio',
+    studioEmail: 'noahanao0010@gmail.com',
+    studioPhone: '+91 7086632286',
+    studioLocation: 'India · Remote Worldwide',
+    contactAvailability: 'Open for Commissions',
+    aboutIntro: 'Ryt_Nao is an independent creative technology studio crafting digital products.',
+    aboutPhilosophy: 'Every surface is engineered with clarity and tactile depth.',
+    aboutApproach: 'From spatial prototyping through tested production launches.',
+  });
+  assert.equal(validProfile.success, true);
+
+  const badAdmin = adminMemberSchema.safeParse({
+    uid: 'bad uid!',
+    email: 'not-email',
+    displayName: 'A',
+    role: 'Studio Admin',
+  });
+  assert.equal(badAdmin.success, false);
 });
 
 test('project schema and slugify helper enforce clean URL slugs', () => {

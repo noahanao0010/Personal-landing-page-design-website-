@@ -1,15 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink, Save } from 'lucide-react';
+import { ExternalLink, Loader2, Save } from 'lucide-react';
 import { AdminShell } from '../../components/layout/AdminShell';
 import { useStudio } from '../../context/StudioContext';
 import { homepageSettingsSchema } from '../../lib/validation';
-import { studioRepo } from '../../services/studioRepository';
+import { updateSiteSettingsInFirestore } from '../../services/firestoreStudioService';
 import { DepartmentId } from '../../types/studio';
 
 export function AdminHomepagePage() {
-  const { db, pushToast } = useStudio();
+  const { db, cloudSynced, pushToast } = useStudio();
   const s = db.siteSettings;
+  const hydratedRef = useRef(false);
 
   const [heroHeadline, setHeroHeadline] = useState(s.heroHeadline);
   const [heroSupportingCopy, setHeroSupportingCopy] = useState(s.heroSupportingCopy);
@@ -21,7 +22,22 @@ export function AdminHomepagePage() {
     s.visibleDepartmentIds,
   );
   const [journalPreviewCount, setJournalPreviewCount] = useState(s.journalPreviewCount);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (cloudSynced && !hydratedRef.current) {
+      hydratedRef.current = true;
+      setHeroHeadline(s.heroHeadline);
+      setHeroSupportingCopy(s.heroSupportingCopy);
+      setPrimaryCtaLabel(s.primaryCtaLabel);
+      setSecondaryCtaLabel(s.secondaryCtaLabel);
+      setHeroArtworkMode(s.heroArtworkMode);
+      setFeaturedProjectIds(s.featuredProjectIds);
+      setVisibleDepartmentIds(s.visibleDepartmentIds);
+      setJournalPreviewCount(s.journalPreviewCount);
+    }
+  }, [cloudSynced, s]);
 
   const toggleFeatured = (id: string) => {
     setFeaturedProjectIds((prev) =>
@@ -47,8 +63,9 @@ export function AdminHomepagePage() {
     );
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setError('');
     const parsed = homepageSettingsSchema.safeParse({
       heroHeadline,
@@ -66,12 +83,19 @@ export function AdminHomepagePage() {
       return;
     }
 
-    studioRepo.updateSiteSettings(parsed.data);
-    pushToast({
-      tone: 'success',
-      title: 'Homepage configuration updated',
-      description: 'Changes are live on the public homepage.',
-    });
+    setSaving(true);
+    try {
+      await updateSiteSettingsInFirestore(db.siteSettings, parsed.data, db.departments);
+      pushToast({
+        tone: 'success',
+        title: 'Homepage configuration updated',
+        description: 'Changes synced live to the Public Exhibition.',
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save homepage configuration.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const publishedProjects = db.projects.filter((p) => p.status === 'published');
@@ -84,7 +108,7 @@ export function AdminHomepagePage() {
         </p>
         <Link
           to="/"
-          className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-white/12 px-3.5 py-2 text-xs text-[#E9E9ED] whitespace-nowrap hover:border-white/25"
+          className="inline-flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-white/12 px-3.5 py-2 text-xs text-[#E9E9ED] hover:border-white/25"
         >
           <span>View Homepage</span>
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -258,9 +282,14 @@ export function AdminHomepagePage() {
 
         <button
           type="submit"
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#9D8BFF] px-5 py-2.5 text-xs font-semibold tracking-wider text-[#08090D]"
+          disabled={saving}
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#9D8BFF] px-5 py-2.5 text-xs font-semibold tracking-wider text-[#08090D] disabled:opacity-60"
         >
-          <Save className="h-4 w-4" aria-hidden="true" />
+          {saving ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Save className="h-4 w-4" aria-hidden="true" />
+          )}
           <span>Save Homepage Configuration</span>
         </button>
       </form>

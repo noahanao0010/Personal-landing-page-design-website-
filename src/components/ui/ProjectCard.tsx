@@ -54,12 +54,6 @@ export function ProjectCard({
               <span>{department?.name ?? project.projectType}</span>
               <span aria-hidden="true">·</span>
               <span>{formatLifecycleStage(project.lifecycleStage)}</span>
-              {project.isDemo && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>Demo</span>
-                </>
-              )}
             </div>
 
             <div className="mt-3 flex items-start justify-between gap-4">

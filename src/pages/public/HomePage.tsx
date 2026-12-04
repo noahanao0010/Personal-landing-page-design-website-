@@ -42,7 +42,7 @@ export function HomePage() {
         <div className="relative mx-auto grid max-w-[1440px] grid-cols-1 items-center gap-12 px-5 sm:px-8 lg:grid-cols-12 lg:px-12">
           <div className="lg:col-span-7">
             <p className="font-mono-tech text-xs tracking-[0.14em] text-[#9D8BFF]">
-              {siteSettings.positioning} · Demonstration Exhibition
+              {siteSettings.positioning}
             </p>
             <h1 className="mt-5 max-w-4xl font-display text-[44px] font-bold leading-[0.95] tracking-[-0.04em] text-[#E9E9ED] sm:text-[68px] lg:text-[96px] [text-wrap:balance]">
               {siteSettings.heroHeadline}
@@ -106,7 +106,7 @@ export function HomePage() {
                   The Laboratory
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#777B89]">
-                  Eight specialized creative departments, curated sample assets, and interactive coding demos.
+                  Eight specialized creative departments, curated resource library, and real-time coding lab.
                 </p>
               </div>
               <div>
@@ -137,7 +137,7 @@ export function HomePage() {
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div>
               <p className="font-mono-tech text-xs uppercase tracking-[0.14em] text-[#777B89]">
-                02 · Selected Creations (Demonstration)
+                02 · Selected Creations
               </p>
               <h2 className="mt-3 font-heading text-[30px] font-semibold tracking-tight text-[#E9E9ED] sm:text-[44px]">
                 Featured Works
@@ -349,7 +349,14 @@ export function HomePage() {
                 Have an ambitious digital creation in mind?
               </h2>
               <p className="mt-4 text-sm leading-relaxed text-[#777B89] sm:text-base">
-                {siteSettings.contactAvailability} · Explore the interactive demonstration enquiry flow.
+                {siteSettings.contactAvailability} · Direct line {siteSettings.studioPhone} or{' '}
+                <a
+                  href={`mailto:${siteSettings.studioEmail}`}
+                  className="text-[#E9E9ED] underline decoration-white/25 underline-offset-4 hover:text-[#9D8BFF]"
+                >
+                  {siteSettings.studioEmail}
+                </a>
+                .
               </p>
             </div>
             <Link

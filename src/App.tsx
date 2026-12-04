@@ -25,6 +25,7 @@ import { NotFoundPage } from './pages/public/NotFoundPage';
 
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
+import { AdminEnquiriesPage } from './pages/admin/AdminEnquiriesPage';
 import { AdminProjectsPage } from './pages/admin/AdminProjectsPage';
 import { AdminProjectEditorPage } from './pages/admin/AdminProjectEditorPage';
 import { AdminAssetsPage } from './pages/admin/AdminAssetsPage';
@@ -203,9 +204,10 @@ export default function App() {
               }
             />
 
-            {/* Private Control Room (Demo Access) */}
+            {/* Private Control Room (Firebase Google Authenticated) */}
             <Route path="/admin/login" element={<AdminLoginPage />} />
             <Route path="/admin" element={<AdminDashboardPage />} />
+            <Route path="/admin/enquiries" element={<AdminEnquiriesPage />} />
             <Route path="/admin/projects" element={<AdminProjectsPage />} />
             <Route path="/admin/projects/new" element={<AdminProjectEditorPage />} />
             <Route path="/admin/projects/:id/edit" element={<AdminProjectEditorPage />} />

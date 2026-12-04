@@ -60,7 +60,6 @@ export interface Project {
   sourceUrl?: string;
   seoTitle: string;
   seoDescription: string;
-  isDemo: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -79,6 +78,7 @@ export interface Department {
   accentHex: string;
   tools: string[];
   visible: boolean;
+  updatedAt?: string;
 }
 
 export type AssetCategory =
@@ -92,9 +92,9 @@ export type AssetCategory =
   | 'Project Files';
 
 export type AssetDownloadStatus =
-  | 'demo_preview_only'
-  | 'license_verification_required'
-  | 'restricted_internal';
+  | 'available'
+  | 'license_required'
+  | 'internal_only';
 
 export interface DigitalAsset {
   id: string;
@@ -107,10 +107,10 @@ export interface DigitalAsset {
   version: string;
   license: string;
   downloadStatus: AssetDownloadStatus;
+  downloadUrl?: string;
   description: string;
   previewImage?: string;
   visualKind: MediaVisualKind;
-  isDemo: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -120,7 +120,12 @@ export type ArticleBlock =
   | { type: 'paragraph'; text: string }
   | { type: 'quote'; text: string; attribution?: string }
   | { type: 'code'; language: string; filename?: string; code: string }
-  | { type: 'diagram'; title: string; caption: string; diagramKey: 'architecture' | 'render_budget' | 'pipeline' };
+  | {
+      type: 'diagram';
+      title: string;
+      caption: string;
+      diagramKey: 'architecture' | 'render_budget' | 'pipeline';
+    };
 
 export interface Article {
   id: string;
@@ -139,7 +144,6 @@ export interface Article {
   seoTitle: string;
   seoDescription: string;
   updatedAt: string;
-  isDemo: boolean;
 }
 
 export interface Book {
@@ -160,7 +164,6 @@ export interface Book {
   seoTitle: string;
   seoDescription: string;
   updatedAt: string;
-  isDemo: boolean;
 }
 
 export type ExperimentInteractiveKind =
@@ -181,7 +184,6 @@ export interface Experiment {
   interactiveKind: ExperimentInteractiveKind;
   featured: boolean;
   status: PublishStatus;
-  isDemo: boolean;
 }
 
 export interface Category {
@@ -197,22 +199,35 @@ export interface ContactEnquiry {
   id: string;
   name: string;
   email: string;
+  phone?: string;
+  company?: string;
   projectType: string;
   budgetRange?: string;
   message: string;
   consent: boolean;
   status: 'new' | 'reviewed' | 'archived';
   createdAt: string;
-  isDemoSubmission: boolean;
+  updatedAt?: string;
 }
 
 export interface AdminUser {
   id: string;
   displayName: string;
   email: string;
-  role: 'Studio Director (Demo)';
-  authMode: 'demo_access';
+  photoURL?: string;
+  role: 'Studio Director' | 'Studio Admin';
+  authMode: 'firebase_google';
+  emailVerified: boolean;
   lastActiveAt: string;
+}
+
+export interface AdminMember {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: 'Studio Director' | 'Studio Admin';
+  addedByUid: string;
+  createdAt: string;
 }
 
 export interface SiteSettings {
@@ -229,18 +244,31 @@ export interface SiteSettings {
   journalPreviewCount: number;
   contactAvailability: string;
   studioEmail: string;
+  studioPhone: string;
+  studioLocation?: string;
   aboutIntro: string;
   aboutPhilosophy: string;
   aboutApproach: string;
-  isDemo: boolean;
+  updatedAt?: string;
+  updatedByUid?: string;
 }
 
 export interface ActivityLog {
   id: string;
   action: string;
-  entityType: 'project' | 'asset' | 'article' | 'book' | 'category' | 'settings' | 'enquiry' | 'session';
+  entityType:
+    | 'project'
+    | 'asset'
+    | 'article'
+    | 'book'
+    | 'category'
+    | 'settings'
+    | 'enquiry'
+    | 'session'
+    | 'admin';
   entityTitle: string;
   actor: string;
+  actorUid?: string;
   timestamp: string;
 }
 
@@ -255,4 +283,5 @@ export interface StudioDatabase {
   enquiries: ContactEnquiry[];
   siteSettings: SiteSettings;
   activityLogs: ActivityLog[];
+  admins: AdminMember[];
 }

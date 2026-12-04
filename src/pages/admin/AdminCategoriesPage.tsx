@@ -1,24 +1,28 @@
 import React, { useState } from 'react';
-import { Edit3, Trash2 } from 'lucide-react';
+import { Edit3, Loader2, Trash2 } from 'lucide-react';
 import { AdminShell } from '../../components/layout/AdminShell';
 import { useStudio } from '../../context/StudioContext';
 import { categoryInputSchema, slugify } from '../../lib/validation';
-import { studioRepo } from '../../services/studioRepository';
+import {
+  deleteCategoryInFirestore,
+  upsertCategoryInFirestore,
+} from '../../services/firestoreStudioService';
 import { Category } from '../../types/studio';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 
 export function AdminCategoriesPage() {
   const { db, pushToast } = useStudio();
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [scope, setScope] = useState<Category['scope']>('project');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
 
   const resetForm = () => {
-    setEditingId(null);
+    setEditingCategory(null);
     setName('');
     setSlug('');
     setScope('project');
@@ -26,8 +30,9 @@ export function AdminCategoriesPage() {
     setError('');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setError('');
 
     const parsed = categoryInputSchema.safeParse({
@@ -41,28 +46,51 @@ export function AdminCategoriesPage() {
       return;
     }
 
+    setSaving(true);
     try {
-      studioRepo.upsertCategory({
-        id: editingId ?? undefined,
+      await upsertCategoryInFirestore({
+        id: editingCategory?.id,
+        createdAt: editingCategory?.createdAt,
         ...parsed.data,
       });
       pushToast({
         tone: 'success',
-        title: editingId ? 'Category updated' : 'Category added',
+        title: editingCategory ? 'Category updated' : 'Category added',
       });
       resetForm();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save category.');
+    } finally {
+      setSaving(false);
     }
   };
 
   const startEdit = (cat: Category) => {
-    setEditingId(cat.id);
+    setEditingCategory(cat);
     setName(cat.name);
     setSlug(cat.slug);
     setScope(cat.scope);
     setDescription(cat.description);
     setError('');
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || saving) return;
+    setSaving(true);
+    try {
+      await deleteCategoryInFirestore(deleteTarget);
+      if (editingCategory?.id === deleteTarget.id) resetForm();
+      pushToast({ tone: 'info', title: 'Category deleted' });
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Delete failed',
+        description: err instanceof Error ? err.message : 'Could not delete category.',
+      });
+    } finally {
+      setSaving(false);
+      setDeleteTarget(null);
+    }
   };
 
   return (
@@ -73,7 +101,7 @@ export function AdminCategoriesPage() {
           className="h-fit space-y-4 rounded-xl border border-white/10 bg-[#11131B] p-6 lg:col-span-5"
         >
           <h2 className="font-heading text-base font-semibold text-[#E9E9ED]">
-            {editingId ? 'Edit Category' : 'Add Category'}
+            {editingCategory ? 'Edit Category' : 'Add Category'}
           </h2>
           {error && (
             <p role="alert" className="rounded-lg bg-[#ED777F]/10 p-3 text-xs text-[#ED777F]">
@@ -90,7 +118,7 @@ export function AdminCategoriesPage() {
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
-                if (!editingId) setSlug(slugify(e.target.value));
+                if (!editingCategory) setSlug(slugify(e.target.value));
               }}
               className="mt-1.5 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
             />
@@ -137,11 +165,13 @@ export function AdminCategoriesPage() {
           <div className="flex gap-2">
             <button
               type="submit"
-              className="min-h-10 rounded-lg bg-[#9D8BFF] px-4 py-2 text-xs font-semibold text-[#08090D]"
+              disabled={saving}
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#9D8BFF] px-4 py-2 text-xs font-semibold text-[#08090D] disabled:opacity-60"
             >
-              {editingId ? 'Save Category' : 'Add Category'}
+              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+              <span>{editingCategory ? 'Save Category' : 'Add Category'}</span>
             </button>
-            {editingId && (
+            {editingCategory && (
               <button
                 type="button"
                 onClick={resetForm}
@@ -200,13 +230,7 @@ export function AdminCategoriesPage() {
           deleteTarget ? `Remove "${deleteTarget.name}" from studio taxonomy?` : ''
         }
         confirmLabel="Delete Category"
-        onConfirm={() => {
-          if (deleteTarget) {
-            studioRepo.deleteCategory(deleteTarget.id);
-            pushToast({ tone: 'info', title: 'Category deleted' });
-          }
-          setDeleteTarget(null);
-        }}
+        onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
       />
     </AdminShell>

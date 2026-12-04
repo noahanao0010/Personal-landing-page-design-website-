@@ -197,13 +197,24 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
             <div className="md:col-span-5">
               <BrandLogo />
               <p className="mt-4 max-w-sm text-sm leading-relaxed text-[#777B89]">
-                {db.siteSettings.tagline} {db.siteSettings.positioning}. Demonstration platform
-                connecting public exhibition, laboratory experiments, and private publishing tools.
+                {db.siteSettings.tagline} {db.siteSettings.positioning} crafting websites,
+                applications, interactive worlds, 3D systems, and digital publications.
               </p>
-              <p className="mt-4 text-xs text-[#777B89]">
-                Demo Mode · Sample projects, assets, and articles are illustrative demonstration
-                entries.
-              </p>
+              <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#E9E9ED]">
+                <a
+                  href={`mailto:${db.siteSettings.studioEmail}`}
+                  className="font-mono-tech transition-colors hover:text-[#9D8BFF]"
+                >
+                  {db.siteSettings.studioEmail}
+                </a>
+                <span aria-hidden="true" className="text-white/20">·</span>
+                <a
+                  href={`tel:${db.siteSettings.studioPhone.replace(/\s+/g, '')}`}
+                  className="font-mono-tech transition-colors hover:text-[#9D8BFF]"
+                >
+                  {db.siteSettings.studioPhone}
+                </a>
+              </div>
             </div>
 
             <div className="md:col-span-2">
@@ -281,7 +292,9 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-white/8 pt-6 text-xs text-[#777B89]">
-            <p>© {new Date().getFullYear()} Ryt_Nao®. Demonstration Preview Environment.</p>
+            <p>
+              © {new Date().getFullYear()} Ryt_Nao®. Independent Creative Technology Studio.
+            </p>
             <button
               type="button"
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}

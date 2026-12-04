@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Save } from 'lucide-react';
+import { ArrowLeft, Loader2, Save } from 'lucide-react';
 import { AdminShell } from '../../components/layout/AdminShell';
 import { useStudio } from '../../context/StudioContext';
 import { SEED_IMAGE_PATHS } from '../../data/seed';
 import { projectInputSchema, slugify } from '../../lib/validation';
-import { studioRepo } from '../../services/studioRepository';
+import { upsertProjectInFirestore } from '../../services/firestoreStudioService';
 import { DepartmentId, LifecycleStage, PublishStatus } from '../../types/studio';
 
 const MEDIA_PRESETS = [
@@ -23,7 +23,8 @@ export function AdminProjectEditorPage() {
   const { db, pushToast } = useStudio();
 
   const existing = id ? db.projects.find((p) => p.id === id) : undefined;
-  const isEditing = Boolean(existing);
+  const isEditing = Boolean(id);
+  const loadedIdRef = useRef<string | null>(null);
 
   const [title, setTitle] = useState(existing?.title ?? '');
   const [slug, setSlug] = useState(existing?.slug ?? '');
@@ -33,17 +34,19 @@ export function AdminProjectEditorPage() {
   const [departmentId, setDepartmentId] = useState<DepartmentId>(
     existing?.departmentId ?? 'web',
   );
-  const [projectType, setProjectType] = useState(existing?.projectType ?? 'Web Experience (Demo)');
-  const [role, setRole] = useState(existing?.role ?? 'Creative Engineering (Placeholder)');
-  const [timeline, setTimeline] = useState(existing?.timeline ?? 'Demonstration Entry');
+  const [projectType, setProjectType] = useState(existing?.projectType ?? 'Web Experience');
+  const [role, setRole] = useState(existing?.role ?? 'Creative Engineering');
+  const [timeline, setTimeline] = useState(existing?.timeline ?? 'Studio Release');
   const [thumbnail, setThumbnail] = useState(
     existing?.thumbnail ?? SEED_IMAGE_PATHS.kineticWeb,
   );
   const [heroMedia, setHeroMedia] = useState(
     existing?.heroMedia ?? SEED_IMAGE_PATHS.kineticWeb,
   );
+  const [liveDemoUrl, setLiveDemoUrl] = useState(existing?.liveDemoUrl ?? '');
+  const [sourceUrl, setSourceUrl] = useState(existing?.sourceUrl ?? '');
   const [toolsText, setToolsText] = useState((existing?.tools ?? ['TypeScript', 'React']).join(', '));
-  const [tagsText, setTagsText] = useState((existing?.tags ?? ['Demo']).join(', '));
+  const [tagsText, setTagsText] = useState((existing?.tags ?? ['Interactive']).join(', '));
   const [featured, setFeatured] = useState(existing?.featured ?? false);
   const [status, setStatus] = useState<PublishStatus>(existing?.status ?? 'draft');
   const [lifecycleStage, setLifecycleStage] = useState<LifecycleStage>(
@@ -51,7 +54,34 @@ export function AdminProjectEditorPage() {
   );
   const [seoTitle, setSeoTitle] = useState(existing?.seoTitle ?? '');
   const [seoDescription, setSeoDescription] = useState(existing?.seoDescription ?? '');
+  const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (existing && loadedIdRef.current !== existing.id) {
+      loadedIdRef.current = existing.id;
+      setTitle(existing.title);
+      setSlug(existing.slug);
+      setSummary(existing.summary);
+      setDescription(existing.description);
+      setProcess(existing.process);
+      setDepartmentId(existing.departmentId);
+      setProjectType(existing.projectType);
+      setRole(existing.role);
+      setTimeline(existing.timeline ?? '');
+      setThumbnail(existing.thumbnail);
+      setHeroMedia(existing.heroMedia);
+      setLiveDemoUrl(existing.liveDemoUrl ?? '');
+      setSourceUrl(existing.sourceUrl ?? '');
+      setToolsText(existing.tools.join(', '));
+      setTagsText(existing.tags.join(', '));
+      setFeatured(existing.featured);
+      setStatus(existing.status);
+      setLifecycleStage(existing.lifecycleStage);
+      setSeoTitle(existing.seoTitle);
+      setSeoDescription(existing.seoDescription);
+    }
+  }, [existing]);
 
   const handleTitleChange = (val: string) => {
     setTitle(val);
@@ -63,8 +93,10 @@ export function AdminProjectEditorPage() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
+
     const tools = toolsText
       .split(',')
       .map((s) => s.trim())
@@ -86,6 +118,8 @@ export function AdminProjectEditorPage() {
       timeline,
       thumbnail,
       heroMedia,
+      liveDemoUrl,
+      sourceUrl,
       tools,
       tags,
       featured,
@@ -111,28 +145,35 @@ export function AdminProjectEditorPage() {
       return;
     }
 
+    setErrors({});
+    setSaving(true);
     try {
-      studioRepo.upsertProject({
+      await upsertProjectInFirestore({
         id: existing?.id,
+        createdAt: existing?.createdAt,
         ...parsed.data,
+        liveDemoUrl: parsed.data.liveDemoUrl || undefined,
+        sourceUrl: parsed.data.sourceUrl || undefined,
         visualKind: existing?.visualKind ?? 'image',
         gallery: existing?.gallery ?? [],
       });
       pushToast({
         tone: 'success',
         title: isEditing ? 'Project updated' : 'Project created',
-        description: `"${parsed.data.title}" saved in ${parsed.data.status} status.`,
+        description: `"${parsed.data.title}" saved in Cloud Firestore (${parsed.data.status}).`,
       });
       navigate('/admin/projects');
     } catch (err) {
-      setErrors({
-        slug: err instanceof Error ? err.message : 'Unable to save project.',
-      });
+      const msg = err instanceof Error ? err.message : 'Unable to save project.';
+      setErrors({ slug: msg });
+      pushToast({ tone: 'error', title: 'Save failed', description: msg });
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
-    <AdminShell title={isEditing ? `Edit: ${existing?.title}` : 'Create New Project'}>
+    <AdminShell title={existing ? `Edit: ${existing.title}` : isEditing ? 'Edit Project' : 'Create New Project'}>
       <div className="mb-6">
         <Link
           to="/admin/projects"
@@ -384,6 +425,35 @@ export function AdminProjectEditorPage() {
             </div>
           </div>
 
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="proj-live-url" className="block text-xs font-medium text-[#E9E9ED]">
+                Live Experience URL (Optional)
+              </label>
+              <input
+                id="proj-live-url"
+                type="url"
+                value={liveDemoUrl}
+                onChange={(e) => setLiveDemoUrl(e.target.value)}
+                placeholder="https://..."
+                className="mt-1.5 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
+              />
+            </div>
+            <div>
+              <label htmlFor="proj-src-url" className="block text-xs font-medium text-[#E9E9ED]">
+                Repository / Documentation URL (Optional)
+              </label>
+              <input
+                id="proj-src-url"
+                type="url"
+                value={sourceUrl}
+                onChange={(e) => setSourceUrl(e.target.value)}
+                placeholder="https://..."
+                className="mt-1.5 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
+              />
+            </div>
+          </div>
+
           <label className="flex items-center gap-3 pt-2">
             <input
               type="checkbox"
@@ -430,9 +500,14 @@ export function AdminProjectEditorPage() {
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#9D8BFF] px-5 py-2.5 text-xs font-semibold tracking-wider text-[#08090D] hover:bg-[#b1a2ff]"
+            disabled={saving}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#9D8BFF] px-5 py-2.5 text-xs font-semibold tracking-wider text-[#08090D] hover:bg-[#b1a2ff] disabled:opacity-60"
           >
-            <Save className="h-4 w-4" aria-hidden="true" />
+            {saving ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Save className="h-4 w-4" aria-hidden="true" />
+            )}
             <span>{isEditing ? 'Save Changes' : 'Create Project'}</span>
           </button>
           <Link

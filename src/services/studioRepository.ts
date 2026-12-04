@@ -1,49 +1,12 @@
-import { createSeedDatabase } from '../data/seed';
 import {
-  ActivityLog,
-  AdminUser,
   Article,
   AssetCategory,
-  Book,
-  Category,
-  ContactEnquiry,
   DepartmentId,
   DigitalAsset,
   LifecycleStage,
   Project,
   PublishStatus,
-  SiteSettings,
-  StudioDatabase,
 } from '../types/studio';
-
-export const STORAGE_KEY = 'ryt_nao_studio_db_v1';
-export const DEMO_SESSION_KEY = 'ryt_nao_demo_session_v1';
-
-export interface StorageAdapter {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
-
-class MemoryStorageAdapter implements StorageAdapter {
-  private map = new Map<string, string>();
-  getItem(key: string): string | null {
-    return this.map.get(key) ?? null;
-  }
-  setItem(key: string, value: string): void {
-    this.map.set(key, value);
-  }
-  removeItem(key: string): void {
-    this.map.delete(key);
-  }
-}
-
-function getDefaultStorage(): StorageAdapter {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    return window.localStorage;
-  }
-  return new MemoryStorageAdapter();
-}
 
 export interface ProjectFilterOptions {
   search?: string;
@@ -123,581 +86,99 @@ export function filterAndSortAssets(
   });
 }
 
-function isValidDatabaseShape(candidate: unknown): candidate is StudioDatabase {
-  if (!candidate || typeof candidate !== 'object') return false;
-  const db = candidate as Partial<StudioDatabase>;
-  return (
-    Array.isArray(db.projects) &&
-    Array.isArray(db.departments) &&
-    Array.isArray(db.assets) &&
-    Array.isArray(db.articles) &&
-    Array.isArray(db.books) &&
-    Array.isArray(db.experiments) &&
-    Array.isArray(db.categories) &&
-    Array.isArray(db.enquiries) &&
-    Array.isArray(db.activityLogs) &&
-    Boolean(db.siteSettings && typeof db.siteSettings.heroHeadline === 'string')
-  );
+export function filterPublishedArticles(articles: Article[], includeDrafts = false): Article[] {
+  return includeDrafts ? articles : articles.filter((a) => a.status === 'published');
 }
 
-export class StudioRepository {
-  private storage: StorageAdapter;
-  private listeners = new Set<() => void>();
-  private recentEnquiryHashes = new Map<string, number>();
-
-  constructor(storage?: StorageAdapter) {
-    this.storage = storage ?? getDefaultStorage();
+export function stripUndefined<T extends object>(obj: T): T {
+  const entries: Array<[string, unknown]> = [];
+  for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      entries.push([
+        key,
+        value.map((item) =>
+          item && typeof item === 'object' && !Array.isArray(item)
+            ? stripUndefined(item as Record<string, unknown>)
+            : item,
+        ),
+      ]);
+    } else if (
+      value &&
+      typeof value === 'object' &&
+      !(value instanceof Date) &&
+      Object.getPrototypeOf(value) === Object.prototype
+    ) {
+      entries.push([key, stripUndefined(value as Record<string, unknown>)]);
+    } else {
+      entries.push([key, value]);
+    }
   }
+  return Object.fromEntries(entries) as T;
+}
 
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
+export function buildAssetDownloadPackage(asset: DigitalAsset): {
+  filename: string;
+  mimeType: string;
+  content: string;
+} {
+  const safeSlug = asset.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  if (asset.fileType.toUpperCase().includes('SVG')) {
+    const svgContent = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" fill="none">
+  <rect width="1200" height="800" fill="#08090D"/>
+  <rect x="48" y="48" width="1104" height="704" rx="20" stroke="#282D3E" stroke-width="1.5"/>
+  <g opacity="0.72">
+    <path d="M96 420 Q 340 240 600 420 T 1104 420" stroke="#E9E9ED" stroke-width="1.6"/>
+    <path d="M96 450 Q 340 270 600 450 T 1104 450" stroke="#9D8BFF" stroke-width="1.4"/>
+    <path d="M96 480 Q 340 300 600 480 T 1104 480" stroke="#777B89" stroke-width="1.1"/>
+  </g>
+  <circle cx="600" cy="400" r="148" stroke="#9D8BFF" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <text x="80" y="106" fill="#E9E9ED" font-family="monospace" font-size="18">${asset.title.replace(/[<>&]/g, '')}</text>
+  <text x="80" y="136" fill="#777B89" font-family="monospace" font-size="13">Ryt_Nao Studio · ${asset.version} · ${asset.dimensions}</text>
+</svg>`;
+    return {
+      filename: `${safeSlug || asset.id}.svg`,
+      mimeType: 'image/svg+xml;charset=utf-8',
+      content: svgContent,
     };
   }
 
-  private notify(): void {
-    for (const listener of this.listeners) {
-      listener();
-    }
-  }
-
-  loadDatabase(): StudioDatabase {
-    try {
-      const raw = this.storage.getItem(STORAGE_KEY);
-      if (!raw) {
-        const seed = createSeedDatabase();
-        this.saveDatabase(seed, false);
-        return seed;
-      }
-      const parsed: unknown = JSON.parse(raw);
-      if (!isValidDatabaseShape(parsed)) {
-        const seed = createSeedDatabase();
-        this.saveDatabase(seed, false);
-        return seed;
-      }
-      return parsed;
-    } catch {
-      const seed = createSeedDatabase();
-      this.saveDatabase(seed, false);
-      return seed;
-    }
-  }
-
-  private saveDatabase(db: StudioDatabase, shouldNotify = true): void {
-    try {
-      this.storage.setItem(STORAGE_KEY, JSON.stringify(db));
-    } catch {
-      // Safe no-op if storage quota is unavailable
-    }
-    if (shouldNotify) {
-      this.notify();
-    }
-  }
-
-  private appendLog(
-    db: StudioDatabase,
-    action: string,
-    entityType: ActivityLog['entityType'],
-    entityTitle: string,
-    actor = 'Studio Director (Demo)',
-  ): ActivityLog[] {
-    const entry: ActivityLog = {
-      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      action,
-      entityType,
-      entityTitle,
-      actor,
-      timestamp: new Date().toISOString(),
-    };
-    return [entry, ...db.activityLogs].slice(0, 40);
-  }
-
-  resetDemoData(): StudioDatabase {
-    const fresh = createSeedDatabase();
-    fresh.activityLogs = this.appendLog(
-      fresh,
-      'Reset demonstration workspace to initial seed',
-      'settings',
-      'Demo Workspace',
-    );
-    this.saveDatabase(fresh);
-    return fresh;
-  }
-
-  // Projects
-  listProjects(options?: ProjectFilterOptions): Project[] {
-    const db = this.loadDatabase();
-    return filterAndSortProjects(db.projects, options);
-  }
-
-  getProjectBySlug(slug: string, includeDrafts = false): Project | undefined {
-    const db = this.loadDatabase();
-    return db.projects.find(
-      (p) => p.slug === slug && (includeDrafts || p.status === 'published'),
-    );
-  }
-
-  getProjectById(id: string): Project | undefined {
-    return this.loadDatabase().projects.find((p) => p.id === id);
-  }
-
-  upsertProject(
-    input: Omit<Project, 'id' | 'createdAt' | 'updatedAt' | 'isDemo'> & { id?: string },
-  ): Project {
-    const db = this.loadDatabase();
-    const now = new Date().toISOString();
-    const existingIndex = input.id ? db.projects.findIndex((p) => p.id === input.id) : -1;
-
-    const duplicateSlug = db.projects.find(
-      (p) => p.slug === input.slug && p.id !== input.id,
-    );
-    if (duplicateSlug) {
-      throw new Error(`Another project already uses the slug "${input.slug}".`);
-    }
-
-    if (existingIndex >= 0) {
-      const prev = db.projects[existingIndex];
-      const updated: Project = {
-        ...prev,
-        ...input,
-        id: prev.id,
-        createdAt: prev.createdAt,
-        updatedAt: now,
-        isDemo: true,
-      };
-      const projects = [...db.projects];
-      projects[existingIndex] = updated;
-      this.saveDatabase({
-        ...db,
-        projects,
-        activityLogs: this.appendLog(db, 'Updated project', 'project', updated.title),
-      });
-      return updated;
-    }
-
-    const created: Project = {
-      ...input,
-      id: `proj-${Date.now().toString(36)}`,
-      createdAt: now,
-      updatedAt: now,
-      isDemo: true,
-    };
-    this.saveDatabase({
-      ...db,
-      projects: [created, ...db.projects],
-      activityLogs: this.appendLog(db, 'Created project', 'project', created.title),
-    });
-    return created;
-  }
-
-  toggleProjectStatus(id: string): Project {
-    const db = this.loadDatabase();
-    const target = db.projects.find((p) => p.id === id);
-    if (!target) throw new Error('Project not found.');
-    const nextStatus: PublishStatus = target.status === 'published' ? 'draft' : 'published';
-    const updated: Project = {
-      ...target,
-      status: nextStatus,
-      updatedAt: new Date().toISOString(),
-    };
-    this.saveDatabase({
-      ...db,
-      projects: db.projects.map((p) => (p.id === id ? updated : p)),
-      activityLogs: this.appendLog(
-        db,
-        nextStatus === 'published' ? 'Published project' : 'Moved project to draft',
-        'project',
-        updated.title,
-      ),
-    });
-    return updated;
-  }
-
-  deleteProject(id: string): void {
-    const db = this.loadDatabase();
-    const target = db.projects.find((p) => p.id === id);
-    if (!target) return;
-    this.saveDatabase({
-      ...db,
-      projects: db.projects.filter((p) => p.id !== id),
-      siteSettings: {
-        ...db.siteSettings,
-        featuredProjectIds: db.siteSettings.featuredProjectIds.filter((fid) => fid !== id),
+  const specPayload = {
+    studio: 'Ryt_Nao® — Independent Creative Technology Studio',
+    assetId: asset.id,
+    title: asset.title,
+    category: asset.category,
+    version: asset.version,
+    fileType: asset.fileType,
+    dimensions: asset.dimensions,
+    compatibility: asset.compatibility,
+    license: asset.license,
+    description: asset.description,
+    tokens: {
+      surfaces: {
+        void: '#08090D',
+        obsidian: '#11131B',
+        graphite: '#1B1E29',
+        border: '#282D3E',
       },
-      activityLogs: this.appendLog(db, 'Deleted project', 'project', target.title),
-    });
-  }
+      accents: {
+        silver: '#E9E9ED',
+        mutedSlate: '#777B89',
+        electricViolet: '#9D8BFF',
+      },
+      scaleUnitPx: 8,
+    },
+    exportedAt: new Date().toISOString(),
+  };
 
-  // Assets
-  listAssets(options?: AssetFilterOptions): DigitalAsset[] {
-    return filterAndSortAssets(this.loadDatabase().assets, options);
-  }
-
-  createAsset(
-    input: Omit<DigitalAsset, 'id' | 'createdAt' | 'updatedAt' | 'isDemo'>,
-  ): DigitalAsset {
-    const db = this.loadDatabase();
-    const now = new Date().toISOString();
-    const created: DigitalAsset = {
-      ...input,
-      id: `asset-${Date.now().toString(36)}`,
-      createdAt: now,
-      updatedAt: now,
-      isDemo: true,
-    };
-    this.saveDatabase({
-      ...db,
-      assets: [created, ...db.assets],
-      activityLogs: this.appendLog(db, 'Added demo asset', 'asset', created.title),
-    });
-    return created;
-  }
-
-  updateAsset(id: string, patch: Partial<DigitalAsset>): DigitalAsset {
-    const db = this.loadDatabase();
-    const existing = db.assets.find((a) => a.id === id);
-    if (!existing) throw new Error('Asset not found.');
-    const updated: DigitalAsset = {
-      ...existing,
-      ...patch,
-      id: existing.id,
-      updatedAt: new Date().toISOString(),
-    };
-    this.saveDatabase({
-      ...db,
-      assets: db.assets.map((a) => (a.id === id ? updated : a)),
-      activityLogs: this.appendLog(db, 'Updated asset metadata', 'asset', updated.title),
-    });
-    return updated;
-  }
-
-  deleteAsset(id: string): void {
-    const db = this.loadDatabase();
-    const target = db.assets.find((a) => a.id === id);
-    if (!target) return;
-    this.saveDatabase({
-      ...db,
-      assets: db.assets.filter((a) => a.id !== id),
-      activityLogs: this.appendLog(db, 'Removed demo asset', 'asset', target.title),
-    });
-  }
-
-  // Categories
-  listCategories(): Category[] {
-    return this.loadDatabase().categories;
-  }
-
-  upsertCategory(
-    input: Omit<Category, 'id' | 'createdAt'> & { id?: string },
-  ): Category {
-    const db = this.loadDatabase();
-    const duplicate = db.categories.find(
-      (c) => c.slug === input.slug && c.id !== input.id,
-    );
-    if (duplicate) {
-      throw new Error(`Category slug "${input.slug}" already exists.`);
-    }
-
-    if (input.id) {
-      const existing = db.categories.find((c) => c.id === input.id);
-      if (!existing) throw new Error('Category not found.');
-      const updated: Category = { ...existing, ...input, id: existing.id };
-      this.saveDatabase({
-        ...db,
-        categories: db.categories.map((c) => (c.id === input.id ? updated : c)),
-        activityLogs: this.appendLog(db, 'Updated category', 'category', updated.name),
-      });
-      return updated;
-    }
-
-    const created: Category = {
-      ...input,
-      id: `cat-${Date.now().toString(36)}`,
-      createdAt: new Date().toISOString(),
-    };
-    this.saveDatabase({
-      ...db,
-      categories: [...db.categories, created],
-      activityLogs: this.appendLog(db, 'Created category', 'category', created.name),
-    });
-    return created;
-  }
-
-  deleteCategory(id: string): void {
-    const db = this.loadDatabase();
-    const target = db.categories.find((c) => c.id === id);
-    if (!target) return;
-    this.saveDatabase({
-      ...db,
-      categories: db.categories.filter((c) => c.id !== id),
-      activityLogs: this.appendLog(db, 'Deleted category', 'category', target.name),
-    });
-  }
-
-  // Articles & Books
-  listArticles(includeDrafts = false): Article[] {
-    const articles = this.loadDatabase().articles;
-    return includeDrafts ? articles : articles.filter((a) => a.status === 'published');
-  }
-
-  getArticleBySlug(slug: string, includeDrafts = false): Article | undefined {
-    return this.loadDatabase().articles.find(
-      (a) => a.slug === slug && (includeDrafts || a.status === 'published'),
-    );
-  }
-
-  upsertArticle(
-    input: Omit<Article, 'id' | 'updatedAt' | 'isDemo'> & { id?: string },
-  ): Article {
-    const db = this.loadDatabase();
-    const now = new Date().toISOString();
-    const duplicate = db.articles.find(
-      (a) => a.slug === input.slug && a.id !== input.id,
-    );
-    if (duplicate) {
-      throw new Error(`Another article already uses slug "${input.slug}".`);
-    }
-
-    if (input.id) {
-      const existing = db.articles.find((a) => a.id === input.id);
-      if (!existing) throw new Error('Article not found.');
-      const updated: Article = {
-        ...existing,
-        ...input,
-        id: existing.id,
-        updatedAt: now,
-        isDemo: true,
-      };
-      this.saveDatabase({
-        ...db,
-        articles: db.articles.map((a) => (a.id === input.id ? updated : a)),
-        activityLogs: this.appendLog(db, 'Updated journal article', 'article', updated.title),
-      });
-      return updated;
-    }
-
-    const created: Article = {
-      ...input,
-      id: `art-${Date.now().toString(36)}`,
-      updatedAt: now,
-      isDemo: true,
-    };
-    this.saveDatabase({
-      ...db,
-      articles: [created, ...db.articles],
-      activityLogs: this.appendLog(db, 'Created journal article', 'article', created.title),
-    });
-    return created;
-  }
-
-  deleteArticle(id: string): void {
-    const db = this.loadDatabase();
-    const target = db.articles.find((a) => a.id === id);
-    if (!target) return;
-    this.saveDatabase({
-      ...db,
-      articles: db.articles.filter((a) => a.id !== id),
-      activityLogs: this.appendLog(db, 'Deleted journal article', 'article', target.title),
-    });
-  }
-
-  listBooks(includeDrafts = false): Book[] {
-    const books = this.loadDatabase().books;
-    return includeDrafts ? books : books.filter((b) => b.status === 'published');
-  }
-
-  upsertBook(input: Omit<Book, 'id' | 'updatedAt' | 'isDemo'> & { id?: string }): Book {
-    const db = this.loadDatabase();
-    const now = new Date().toISOString();
-    if (input.id) {
-      const existing = db.books.find((b) => b.id === input.id);
-      if (!existing) throw new Error('Book not found.');
-      const updated: Book = { ...existing, ...input, id: existing.id, updatedAt: now };
-      this.saveDatabase({
-        ...db,
-        books: db.books.map((b) => (b.id === input.id ? updated : b)),
-        activityLogs: this.appendLog(db, 'Updated digital book', 'book', updated.title),
-      });
-      return updated;
-    }
-
-    const created: Book = {
-      ...input,
-      id: `book-${Date.now().toString(36)}`,
-      updatedAt: now,
-      isDemo: true,
-    };
-    this.saveDatabase({
-      ...db,
-      books: [created, ...db.books],
-      activityLogs: this.appendLog(db, 'Created digital book', 'book', created.title),
-    });
-    return created;
-  }
-
-  deleteBook(id: string): void {
-    const db = this.loadDatabase();
-    const target = db.books.find((b) => b.id === id);
-    if (!target) return;
-    this.saveDatabase({
-      ...db,
-      books: db.books.filter((b) => b.id !== id),
-      activityLogs: this.appendLog(db, 'Deleted digital book', 'book', target.title),
-    });
-  }
-
-  // Contact Enquiries (Local demonstration submission with duplicate protection)
-  submitEnquiry(input: {
-    name: string;
-    email: string;
-    projectType: string;
-    budgetRange?: string;
-    message: string;
-    consent: boolean;
-  }): ContactEnquiry {
-    const signature = `${input.email.toLowerCase()}::${input.message.trim().slice(0, 80)}`;
-    const nowMs = Date.now();
-    const previousMs = this.recentEnquiryHashes.get(signature);
-    if (previousMs && nowMs - previousMs < 15000) {
-      throw new Error(
-        'Duplicate submission detected. Your demonstration enquiry was already recorded moments ago.',
-      );
-    }
-
-    const db = this.loadDatabase();
-    const created: ContactEnquiry = {
-      id: `enq-${nowMs.toString(36)}`,
-      name: input.name,
-      email: input.email,
-      projectType: input.projectType,
-      budgetRange: input.budgetRange || 'Not specified',
-      message: input.message,
-      consent: input.consent,
-      status: 'new',
-      createdAt: new Date(nowMs).toISOString(),
-      isDemoSubmission: true,
-    };
-
-    this.recentEnquiryHashes.set(signature, nowMs);
-    this.saveDatabase({
-      ...db,
-      enquiries: [created, ...db.enquiries],
-      activityLogs: this.appendLog(
-        db,
-        'Recorded demo enquiry',
-        'enquiry',
-        `${created.name} (${created.projectType})`,
-        created.name,
-      ),
-    });
-    return created;
-  }
-
-  updateEnquiryStatus(id: string, status: ContactEnquiry['status']): void {
-    const db = this.loadDatabase();
-    this.saveDatabase({
-      ...db,
-      enquiries: db.enquiries.map((e) => (e.id === id ? { ...e, status } : e)),
-      activityLogs: this.appendLog(db, `Marked enquiry ${status}`, 'enquiry', id),
-    });
-  }
-
-  // Site Settings & Homepage
-  updateSiteSettings(patch: Partial<SiteSettings>): SiteSettings {
-    const db = this.loadDatabase();
-    const updated: SiteSettings = {
-      ...db.siteSettings,
-      ...patch,
-      departments: undefined as never,
-    } as SiteSettings;
-    // Keep clean SiteSettings shape
-    const nextSettings: SiteSettings = {
-      brandName: patch.brandName ?? db.siteSettings.brandName,
-      tagline: patch.tagline ?? db.siteSettings.tagline,
-      positioning: patch.positioning ?? db.siteSettings.positioning,
-      heroHeadline: patch.heroHeadline ?? db.siteSettings.heroHeadline,
-      heroSupportingCopy: patch.heroSupportingCopy ?? db.siteSettings.heroSupportingCopy,
-      primaryCtaLabel: patch.primaryCtaLabel ?? db.siteSettings.primaryCtaLabel,
-      secondaryCtaLabel: patch.secondaryCtaLabel ?? db.siteSettings.secondaryCtaLabel,
-      heroArtworkMode: patch.heroArtworkMode ?? db.siteSettings.heroArtworkMode,
-      featuredProjectIds: patch.featuredProjectIds ?? db.siteSettings.featuredProjectIds,
-      visibleDepartmentIds: patch.visibleDepartmentIds ?? db.siteSettings.visibleDepartmentIds,
-      journalPreviewCount: patch.journalPreviewCount ?? db.siteSettings.journalPreviewCount,
-      contactAvailability: patch.contactAvailability ?? db.siteSettings.contactAvailability,
-      studioEmail: patch.studioEmail ?? db.siteSettings.studioEmail,
-      aboutIntro: patch.aboutIntro ?? db.siteSettings.aboutIntro,
-      aboutPhilosophy: patch.aboutPhilosophy ?? db.siteSettings.aboutPhilosophy,
-      aboutApproach: patch.aboutApproach ?? db.siteSettings.aboutApproach,
-      isDemo: true,
-    };
-
-    const nextDepartments = db.departments.map((dept) => ({
-      ...dept,
-      visible: nextSettings.visibleDepartmentIds.includes(dept.id),
-    }));
-
-    void updated;
-    this.saveDatabase({
-      ...db,
-      departments: nextDepartments,
-      siteSettings: nextSettings,
-      activityLogs: this.appendLog(db, 'Updated studio settings', 'settings', 'Site Configuration'),
-    });
-    return nextSettings;
-  }
-
-  // Demo Session State (never stores passwords/secrets in localStorage)
-  getDemoAdminSession(): AdminUser | null {
-    try {
-      const raw =
-        typeof window !== 'undefined' && window.sessionStorage
-          ? window.sessionStorage.getItem(DEMO_SESSION_KEY)
-          : this.storage.getItem(DEMO_SESSION_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as Partial<AdminUser>;
-      if (!parsed.email || parsed.authMode !== 'demo_access') return null;
-      return parsed as AdminUser;
-    } catch {
-      return null;
-    }
-  }
-
-  startDemoAdminSession(email: string): AdminUser {
-    const user: AdminUser = {
-      id: 'demo-director',
-      displayName: 'Studio Director (Demo)',
-      email,
-      role: 'Studio Director (Demo)',
-      authMode: 'demo_access',
-      lastActiveAt: new Date().toISOString(),
-    };
-    const serialized = JSON.stringify(user);
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      window.sessionStorage.setItem(DEMO_SESSION_KEY, serialized);
-    } else {
-      this.storage.setItem(DEMO_SESSION_KEY, serialized);
-    }
-    const db = this.loadDatabase();
-    this.saveDatabase({
-      ...db,
-      activityLogs: this.appendLog(db, 'Entered Control Room (Demo Access)', 'session', email),
-    });
-    return user;
-  }
-
-  clearDemoAdminSession(): void {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      window.sessionStorage.removeItem(DEMO_SESSION_KEY);
-    } else {
-      this.storage.removeItem(DEMO_SESSION_KEY);
-    }
-    const db = this.loadDatabase();
-    this.saveDatabase({
-      ...db,
-      activityLogs: this.appendLog(db, 'Signed out of Demo Control Room', 'session', 'Admin Session'),
-    });
-  }
+  return {
+    filename: `${safeSlug || asset.id}-spec.json`,
+    mimeType: 'application/json;charset=utf-8',
+    content: JSON.stringify(specPayload, null, 2),
+  };
 }
-
-export const studioRepo = new StudioRepository();

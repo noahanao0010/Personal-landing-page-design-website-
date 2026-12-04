@@ -54,7 +54,7 @@ export function AboutPage() {
         <header className="grid grid-cols-1 gap-10 border-b border-white/10 pb-16 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <p className="font-mono-tech text-xs uppercase tracking-[0.14em] text-[#9D8BFF]">
-              About Ryt_Nao® · Placeholder Studio Profile
+              About Ryt_Nao® · Independent Studio
             </p>
             <h1 className="mt-4 font-display text-[38px] font-bold leading-[1.02] tracking-[-0.03em] text-[#E9E9ED] sm:text-[64px] [text-wrap:balance]">
               Where imagination meets disciplined engineering.
@@ -62,10 +62,21 @@ export function AboutPage() {
             <p className="mt-6 max-w-2xl text-base leading-relaxed text-[#777B89] sm:text-lg">
               {siteSettings.aboutIntro}
             </p>
-            <p className="mt-4 text-xs text-[#777B89]">
-              Note: Personal biography details are intentionally kept as editable studio placeholders
-              rather than invented credentials.
-            </p>
+            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#E9E9ED]">
+              <a
+                href={`mailto:${siteSettings.studioEmail}`}
+                className="font-mono-tech hover:text-[#9D8BFF]"
+              >
+                {siteSettings.studioEmail}
+              </a>
+              <span aria-hidden="true" className="text-white/20">·</span>
+              <a
+                href={`tel:${siteSettings.studioPhone.replace(/\s+/g, '')}`}
+                className="font-mono-tech hover:text-[#9D8BFF]"
+              >
+                {siteSettings.studioPhone}
+              </a>
+            </div>
           </div>
           <div className="lg:col-span-5">
             <div className="aspect-[4/3] overflow-hidden rounded-2xl border border-white/10">
@@ -189,7 +200,7 @@ export function AboutPage() {
                 Interested in collaborating with Ryt_Nao?
               </h2>
               <p className="mt-2 text-sm text-[#777B89]">
-                Test the local demonstration enquiry workflow or inspect editable studio settings in Control Room.
+                Share your brief via our enquiry form or call {siteSettings.studioPhone} directly.
               </p>
             </div>
             <Link

@@ -1,102 +1,327 @@
-import React, { useState } from 'react';
-import { RotateCcw, Save } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Loader2, RotateCcw, Save, Trash2, UserPlus } from 'lucide-react';
 import { AdminShell } from '../../components/layout/AdminShell';
 import { useStudio } from '../../context/StudioContext';
-import { studioRepo } from '../../services/studioRepository';
+import {
+  BOOTSTRAPPED_ADMIN_EMAILS,
+  FIREBASE_PROJECT_ID,
+  FIRESTORE_DATABASE_ID,
+} from '../../lib/firebase';
+import { adminMemberSchema, studioProfileSettingsSchema } from '../../lib/validation';
+import {
+  addAdminMemberInFirestore,
+  removeAdminMemberInFirestore,
+  updateSiteSettingsInFirestore,
+} from '../../services/firestoreStudioService';
+import { AdminMember } from '../../types/studio';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 
 export function AdminSettingsPage() {
-  const { db, adminUser, pushToast, resetDemoData } = useStudio();
-  const [brandName, setBrandName] = useState(db.siteSettings.brandName);
-  const [tagline, setTagline] = useState(db.siteSettings.tagline);
-  const [studioEmail, setStudioEmail] = useState(db.siteSettings.studioEmail);
-  const [aboutIntro, setAboutIntro] = useState(db.siteSettings.aboutIntro);
-  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const { db, adminUser, cloudSynced, pushToast, syncDefaultCatalog } = useStudio();
+  const s = db.siteSettings;
+  const hydratedRef = useRef(false);
 
-  const handleSaveBrand = (e: React.FormEvent) => {
+  const [brandName, setBrandName] = useState(s.brandName);
+  const [tagline, setTagline] = useState(s.tagline);
+  const [positioning, setPositioning] = useState(s.positioning);
+  const [studioEmail, setStudioEmail] = useState(s.studioEmail);
+  const [studioPhone, setStudioPhone] = useState(s.studioPhone);
+  const [studioLocation, setStudioLocation] = useState(s.studioLocation ?? '');
+  const [contactAvailability, setContactAvailability] = useState(s.contactAvailability);
+  const [aboutIntro, setAboutIntro] = useState(s.aboutIntro);
+  const [aboutPhilosophy, setAboutPhilosophy] = useState(s.aboutPhilosophy);
+  const [aboutApproach, setAboutApproach] = useState(s.aboutApproach);
+  const [brandError, setBrandError] = useState('');
+  const [savingBrand, setSavingBrand] = useState(false);
+
+  // Team Delegation State
+  const [memberUid, setMemberUid] = useState('');
+  const [memberEmail, setMemberEmail] = useState('');
+  const [memberName, setMemberName] = useState('');
+  const [memberRole, setMemberRole] = useState<'Studio Director' | 'Studio Admin'>('Studio Admin');
+  const [memberError, setMemberError] = useState('');
+  const [savingMember, setSavingMember] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<AdminMember | null>(null);
+
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [syncingCatalog, setSyncingCatalog] = useState(false);
+
+  useEffect(() => {
+    if (cloudSynced && !hydratedRef.current) {
+      hydratedRef.current = true;
+      setBrandName(s.brandName);
+      setTagline(s.tagline);
+      setPositioning(s.positioning);
+      setStudioEmail(s.studioEmail);
+      setStudioPhone(s.studioPhone);
+      setStudioLocation(s.studioLocation ?? '');
+      setContactAvailability(s.contactAvailability);
+      setAboutIntro(s.aboutIntro);
+      setAboutPhilosophy(s.aboutPhilosophy);
+      setAboutApproach(s.aboutApproach);
+    }
+  }, [cloudSynced, s]);
+
+  const handleSaveBrand = async (e: React.FormEvent) => {
     e.preventDefault();
-    studioRepo.updateSiteSettings({
+    if (savingBrand) return;
+    setBrandError('');
+
+    const parsed = studioProfileSettingsSchema.safeParse({
       brandName,
       tagline,
+      positioning,
       studioEmail,
+      studioPhone,
+      studioLocation,
+      contactAvailability,
       aboutIntro,
+      aboutPhilosophy,
+      aboutApproach,
     });
-    pushToast({ tone: 'success', title: 'Brand settings updated' });
+
+    if (!parsed.success) {
+      setBrandError(parsed.error.issues[0]?.message || 'Check studio profile fields.');
+      return;
+    }
+
+    setSavingBrand(true);
+    try {
+      await updateSiteSettingsInFirestore(db.siteSettings, parsed.data);
+      pushToast({ tone: 'success', title: 'Studio profile updated in Cloud Firestore' });
+    } catch (err) {
+      setBrandError(err instanceof Error ? err.message : 'Unable to save settings.');
+    } finally {
+      setSavingBrand(false);
+    }
+  };
+
+  const handleAddMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingMember) return;
+    setMemberError('');
+
+    const parsed = adminMemberSchema.safeParse({
+      uid: memberUid,
+      email: memberEmail,
+      displayName: memberName,
+      role: memberRole,
+    });
+    if (!parsed.success) {
+      setMemberError(parsed.error.issues[0]?.message || 'Check administrator fields.');
+      return;
+    }
+
+    setSavingMember(true);
+    try {
+      await addAdminMemberInFirestore(parsed.data);
+      setMemberUid('');
+      setMemberEmail('');
+      setMemberName('');
+      pushToast({
+        tone: 'success',
+        title: 'Team operator authorized',
+        description: `${parsed.data.email} can now sign in with Google.`,
+      });
+    } catch (err) {
+      setMemberError(err instanceof Error ? err.message : 'Unable to authorize operator.');
+    } finally {
+      setSavingMember(false);
+    }
+  };
+
+  const confirmRemoveMember = async () => {
+    if (!removeTarget) return;
+    try {
+      await removeAdminMemberInFirestore(removeTarget);
+      pushToast({ tone: 'info', title: 'Operator access revoked' });
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Revocation failed',
+        description: err instanceof Error ? err.message : 'Unable to remove operator.',
+      });
+    } finally {
+      setRemoveTarget(null);
+    }
+  };
+
+  const handleRestoreCatalog = async () => {
+    setSyncingCatalog(true);
+    await syncDefaultCatalog(true);
+    setSyncingCatalog(false);
+    setResetConfirmOpen(false);
   };
 
   return (
     <AdminShell title="Settings & Security">
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Brand Information */}
+        {/* Brand & Contact Configuration */}
         <form
           onSubmit={handleSaveBrand}
           className="space-y-4 rounded-xl border border-white/10 bg-[#11131B] p-6 xl:col-span-6"
         >
           <h2 className="font-heading text-base font-semibold text-[#E9E9ED]">
-            Brand Information
+            Studio Profile &amp; Contact Channels
           </h2>
+          {brandError && (
+            <div role="alert" className="rounded-lg bg-[#ED777F]/10 p-3 text-xs text-[#ED777F]">
+              {brandError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="set-brand" className="block text-xs text-[#777B89]">
+                Brand Name
+              </label>
+              <input
+                id="set-brand"
+                type="text"
+                value={brandName}
+                onChange={(e) => setBrandName(e.target.value)}
+                className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
+              />
+            </div>
+            <div>
+              <label htmlFor="set-tagline" className="block text-xs text-[#777B89]">
+                Tagline
+              </label>
+              <input
+                id="set-tagline"
+                type="text"
+                value={tagline}
+                onChange={(e) => setTagline(e.target.value)}
+                className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="set-email" className="block text-xs text-[#777B89]">
+                Studio Direct Email
+              </label>
+              <input
+                id="set-email"
+                type="email"
+                value={studioEmail}
+                onChange={(e) => setStudioEmail(e.target.value)}
+                className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
+              />
+            </div>
+            <div>
+              <label htmlFor="set-phone" className="block text-xs text-[#777B89]">
+                Studio Phone / Direct Line
+              </label>
+              <input
+                id="set-phone"
+                type="tel"
+                value={studioPhone}
+                onChange={(e) => setStudioPhone(e.target.value)}
+                className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="set-location" className="block text-xs text-[#777B89]">
+                Location / Operating Scope
+              </label>
+              <input
+                id="set-location"
+                type="text"
+                value={studioLocation}
+                onChange={(e) => setStudioLocation(e.target.value)}
+                className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
+              />
+            </div>
+            <div>
+              <label htmlFor="set-avail" className="block text-xs text-[#777B89]">
+                Availability Banner
+              </label>
+              <input
+                id="set-avail"
+                type="text"
+                value={contactAvailability}
+                onChange={(e) => setContactAvailability(e.target.value)}
+                className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
+              />
+            </div>
+          </div>
+
           <div>
-            <label htmlFor="set-brand" className="block text-xs text-[#777B89]">
-              Brand Name
+            <label htmlFor="set-pos" className="block text-xs text-[#777B89]">
+              Positioning Line
             </label>
             <input
-              id="set-brand"
+              id="set-pos"
               type="text"
-              value={brandName}
-              onChange={(e) => setBrandName(e.target.value)}
+              value={positioning}
+              onChange={(e) => setPositioning(e.target.value)}
               className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
             />
           </div>
-          <div>
-            <label htmlFor="set-tagline" className="block text-xs text-[#777B89]">
-              Tagline
-            </label>
-            <input
-              id="set-tagline"
-              type="text"
-              value={tagline}
-              onChange={(e) => setTagline(e.target.value)}
-              className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
-            />
-          </div>
-          <div>
-            <label htmlFor="set-email" className="block text-xs text-[#777B89]">
-              Public Placeholder Email
-            </label>
-            <input
-              id="set-email"
-              type="email"
-              value={studioEmail}
-              onChange={(e) => setStudioEmail(e.target.value)}
-              className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
-            />
-          </div>
+
           <div>
             <label htmlFor="set-about" className="block text-xs text-[#777B89]">
               Studio Introduction Copy
             </label>
             <textarea
               id="set-about"
-              rows={3}
+              rows={2}
               value={aboutIntro}
               onChange={(e) => setAboutIntro(e.target.value)}
               className="mt-1 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
             />
           </div>
+
+          <div>
+            <label htmlFor="set-phil" className="block text-xs text-[#777B89]">
+              Studio Philosophy
+            </label>
+            <textarea
+              id="set-phil"
+              rows={2}
+              value={aboutPhilosophy}
+              onChange={(e) => setAboutPhilosophy(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="set-approach" className="block text-xs text-[#777B89]">
+              Engineering &amp; Production Approach
+            </label>
+            <textarea
+              id="set-approach"
+              rows={2}
+              value={aboutApproach}
+              onChange={(e) => setAboutApproach(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
+            />
+          </div>
+
           <button
             type="submit"
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#9D8BFF] px-4 py-2 text-xs font-semibold text-[#08090D]"
+            disabled={savingBrand}
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#9D8BFF] px-4 py-2 text-xs font-semibold text-[#08090D] disabled:opacity-60"
           >
-            <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Save Brand Info</span>
+            {savingBrand ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Save className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>Save Studio Profile</span>
           </button>
         </form>
 
-        {/* Admin Profile, Session & Honest Integration/Backup Status */}
+        {/* Session, Infrastructure & Team Access */}
         <div className="space-y-6 xl:col-span-6">
           <section className="rounded-xl border border-white/10 bg-[#11131B] p-6">
             <h2 className="font-heading text-base font-semibold text-[#E9E9ED]">
-              Admin Profile &amp; Session
+              Admin Session &amp; Cloud Infrastructure
             </h2>
             <dl className="mt-4 space-y-2.5 text-sm">
               <div className="flex justify-between gap-4">
@@ -104,63 +329,158 @@ export function AdminSettingsPage() {
                 <dd className="text-[#E9E9ED]">{adminUser?.displayName}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#777B89]">Session Email</dt>
+                <dt className="text-[#777B89]">Google Account</dt>
                 <dd className="font-mono-tech text-xs text-[#E9E9ED]">{adminUser?.email}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#777B89]">Authentication Mode</dt>
-                <dd className="text-xs font-medium text-[#E8B65D]">
-                  Demo Access Mode (Preview Only)
+                <dt className="text-[#777B89]">Firebase Auth UID</dt>
+                <dd className="font-mono-tech text-xs text-[#777B89]">{adminUser?.id}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-[#777B89]">Firebase Project</dt>
+                <dd className="font-mono-tech text-xs text-[#5FC99A]">{FIREBASE_PROJECT_ID}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-[#777B89]">Firestore Database</dt>
+                <dd className="truncate font-mono-tech text-xs text-[#78A9F8]">
+                  {FIRESTORE_DATABASE_ID}
                 </dd>
               </div>
-            </dl>
-            <p className="mt-4 text-xs leading-relaxed text-[#777B89]">
-              Security note: Production operation requires server-verified authentication, HTTP-only
-              session tokens, role-based access control, and protected backend API endpoints.
-              Passwords are never stored in browser storage.
-            </p>
-          </section>
-
-          <section className="rounded-xl border border-white/10 bg-[#11131B] p-6">
-            <h2 className="font-heading text-base font-semibold text-[#E9E9ED]">
-              Integration &amp; Backup Status
-            </h2>
-            <dl className="mt-4 space-y-3 text-sm">
               <div className="flex justify-between gap-4">
-                <dt className="text-[#777B89]">Database / Persistence</dt>
-                <dd className="text-xs text-[#78A9F8]">Local Browser Repository (Preview)</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[#777B89]">External Email Service</dt>
-                <dd className="text-xs text-[#777B89]">Not Configured</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[#777B89]">Cloud Storage / Hub</dt>
-                <dd className="text-xs text-[#777B89]">Not Configured</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[#777B89]">Automated Backups</dt>
-                <dd className="text-xs text-[#777B89]">No backup system configured</dd>
+                <dt className="text-[#777B89]">Authentication</dt>
+                <dd className="text-xs font-medium text-[#5FC99A]">
+                  Verified Google OAuth · Firestore Rules Enforced
+                </dd>
               </div>
             </dl>
 
             <div className="mt-6 border-t border-white/10 pt-5">
               <button
                 type="button"
+                disabled={syncingCatalog}
                 onClick={() => setResetConfirmOpen(true)}
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#E8B65D]/40 bg-[#E8B65D]/10 px-4 py-2 text-xs font-semibold text-[#E8B65D] hover:bg-[#E8B65D]/20"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#E8B65D]/40 bg-[#E8B65D]/10 px-4 py-2 text-xs font-semibold text-[#E8B65D] hover:bg-[#E8B65D]/20 disabled:opacity-60"
               >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Reset Demo Data to Seed</span>
+                {syncingCatalog ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>Sync / Restore Default Studio Catalog</span>
               </button>
             </div>
+          </section>
+
+          <section className="rounded-xl border border-white/10 bg-[#11131B] p-6">
+            <h2 className="font-heading text-base font-semibold text-[#E9E9ED]">
+              Authorized Control Room Operators
+            </h2>
+            <p className="mt-1 text-xs text-[#777B89]">
+              Primary studio owners are bootstrapped in security rules. You can also delegate access
+              to additional verified Google users by UID.
+            </p>
+
+            <div className="mt-4 space-y-2">
+              {BOOTSTRAPPED_ADMIN_EMAILS.map((email) => (
+                <div
+                  key={email}
+                  className="flex items-center justify-between rounded-lg border border-white/8 bg-[#08090D] px-3.5 py-2.5 text-xs"
+                >
+                  <span className="font-mono-tech text-[#E9E9ED]">{email}</span>
+                  <span className="rounded bg-[#9D8BFF]/15 px-2 py-0.5 font-mono-tech text-[11px] text-[#9D8BFF]">
+                    Primary Owner
+                  </span>
+                </div>
+              ))}
+
+              {db.admins.map((member) => (
+                <div
+                  key={member.uid}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-white/8 bg-[#08090D] px-3.5 py-2.5 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-[#E9E9ED]">
+                      {member.displayName} ·{' '}
+                      <span className="font-mono-tech text-[#777B89]">{member.email}</span>
+                    </p>
+                    <p className="font-mono-tech text-[11px] text-[#777B89]">
+                      UID: {member.uid} · {member.role}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRemoveTarget(member)}
+                    aria-label={`Revoke access for ${member.email}`}
+                    className="rounded-md border border-[#ED777F]/30 p-1.5 text-[#ED777F] hover:bg-[#ED777F]/10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <form onSubmit={handleAddMember} className="mt-5 space-y-3 border-t border-white/10 pt-5">
+              <p className="text-xs font-semibold text-[#E9E9ED]">Grant Operator Access</p>
+              {memberError && (
+                <p role="alert" className="rounded-lg bg-[#ED777F]/10 p-2.5 text-xs text-[#ED777F]">
+                  {memberError}
+                </p>
+              )}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  placeholder="Firebase Auth UID *"
+                  value={memberUid}
+                  onChange={(e) => setMemberUid(e.target.value)}
+                  className="min-h-10 rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 font-mono-tech text-xs text-[#E9E9ED]"
+                />
+                <input
+                  type="email"
+                  placeholder="Verified Google Email *"
+                  value={memberEmail}
+                  onChange={(e) => setMemberEmail(e.target.value)}
+                  className="min-h-10 rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-xs text-[#E9E9ED]"
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  placeholder="Display Name *"
+                  value={memberName}
+                  onChange={(e) => setMemberName(e.target.value)}
+                  className="min-h-10 rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-xs text-[#E9E9ED]"
+                />
+                <select
+                  value={memberRole}
+                  onChange={(e) =>
+                    setMemberRole(e.target.value as 'Studio Director' | 'Studio Admin')
+                  }
+                  className="min-h-10 rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-xs text-[#E9E9ED]"
+                >
+                  <option value="Studio Admin">Studio Admin</option>
+                  <option value="Studio Director">Studio Director</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                disabled={savingMember}
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 bg-[#1B1E29] px-4 py-2 text-xs font-semibold text-[#E9E9ED] hover:bg-white/10 disabled:opacity-60"
+              >
+                {savingMember ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>Authorize Google User</span>
+              </button>
+            </form>
           </section>
         </div>
 
         {/* Full Audit / Activity Log */}
         <section className="rounded-xl border border-white/10 bg-[#11131B] p-6 xl:col-span-12">
           <h2 className="font-heading text-base font-semibold text-[#E9E9ED]">
-            Activity &amp; Audit Log ({db.activityLogs.length})
+            Cloud Activity &amp; Audit Log ({db.activityLogs.length})
           </h2>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
@@ -191,15 +511,26 @@ export function AdminSettingsPage() {
 
       <ConfirmDialog
         open={resetConfirmOpen}
-        title="Reset demonstration workspace?"
-        description="This restores all demo projects, assets, categories, publications, and homepage settings back to their initial seeded values."
-        confirmLabel="Reset Demo Data"
-        tone="danger"
-        onConfirm={() => {
-          resetDemoData();
-          setResetConfirmOpen(false);
-        }}
+        title="Restore default studio catalog?"
+        description="This writes the default Ryt_Nao® projects, departments, assets, categories, publications, and homepage configuration into Cloud Firestore. Client enquiries and custom admin entries are preserved."
+        confirmLabel="Sync Default Catalog"
+        tone="primary"
+        onConfirm={handleRestoreCatalog}
         onCancel={() => setResetConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(removeTarget)}
+        title="Revoke Control Room access?"
+        description={
+          removeTarget
+            ? `Remove Control Room operator permissions for ${removeTarget.email}?`
+            : ''
+        }
+        confirmLabel="Revoke Access"
+        tone="danger"
+        onConfirm={confirmRemoveMember}
+        onCancel={() => setRemoveTarget(null)}
       />
     </AdminShell>
   );

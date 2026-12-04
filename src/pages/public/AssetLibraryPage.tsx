@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Info, Lock, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Download, Info, Lock, Search, X } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
-import { filterAndSortAssets } from '../../services/studioRepository';
+import { buildAssetDownloadPackage, filterAndSortAssets } from '../../services/studioRepository';
 import { AssetCategory, AssetDownloadStatus, DigitalAsset } from '../../types/studio';
 import { VisualArtwork } from '../../components/ui/VisualArtwork';
 
@@ -20,12 +20,12 @@ const ASSET_CATEGORIES: Array<AssetCategory | 'All'> = [
 
 function formatDownloadStatus(status: AssetDownloadStatus): string {
   switch (status) {
-    case 'demo_preview_only':
-      return 'Demo Preview Only';
-    case 'license_verification_required':
+    case 'available':
+      return 'Available for Download';
+    case 'license_required':
       return 'License Verification Required';
-    case 'restricted_internal':
-      return 'Restricted Internal';
+    case 'internal_only':
+      return 'Internal Studio Archive';
   }
 }
 
@@ -46,13 +46,38 @@ export function AssetLibraryPage() {
   const selectedAsset: DigitalAsset | undefined =
     filteredAssets.find((a) => a.id === selectedAssetId) ?? filteredAssets[0];
 
-  const handleRequestDownload = (asset: DigitalAsset) => {
+  const handleDownloadAsset = (asset: DigitalAsset) => {
+    if (asset.downloadStatus === 'available') {
+      if (asset.downloadUrl && /^https?:\/\//i.test(asset.downloadUrl)) {
+        const link = document.createElement('a');
+        link.href = asset.downloadUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.click();
+      } else {
+        const pkg = buildAssetDownloadPackage(asset);
+        const blob = new Blob([pkg.content], { type: pkg.mimeType });
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = pkg.filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      }
+      pushToast({
+        tone: 'success',
+        title: 'Resource Downloaded',
+        description: `Exported "${asset.title}" (${asset.version}) package.`,
+      });
+      return;
+    }
+
     pushToast({
-      tone: 'warning',
-      title: 'Demonstration Asset Policy',
-      description: `"${asset.title}" is a preview catalog entry (${formatDownloadStatus(
-        asset.downloadStatus,
-      )}). Binary distribution requires an approved storage bucket and license check.`,
+      tone: 'info',
+      title: 'Internal Studio Archive',
+      description: `"${asset.title}" is an internal reference asset. Contact the studio desk for licensed access.`,
     });
   };
 
@@ -73,14 +98,14 @@ export function AssetLibraryPage() {
 
         <header className="border-b border-white/10 pb-10">
           <p className="font-mono-tech text-xs uppercase tracking-[0.14em] text-[#9D8BFF]">
-            Studio Repository · Demonstration Content
+            The Laboratory · Creative Resource Repository
           </p>
           <h1 className="mt-4 font-display text-[38px] font-bold leading-none tracking-[-0.03em] text-[#E9E9ED] sm:text-[64px]">
             Digital Asset Library
           </h1>
           <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#777B89]">
-            Curated demonstration catalog of textures, 3D specifications, templates, icons, and AR
-            resources. Downloads and licensing checkout are intentionally locked in this preview.
+            Curated studio catalog of vector plates, design token systems, 3D geometry specs,
+            PBR shaders, icons, and AR optical overlays.
           </p>
         </header>
 
@@ -156,7 +181,7 @@ export function AssetLibraryPage() {
         {filteredAssets.length === 0 ? (
           <div className="mt-12 rounded-2xl border border-white/10 bg-[#11131B] p-12 text-center">
             <h2 className="font-heading text-xl font-semibold text-[#E9E9ED]">
-              No demonstration assets match this filter
+              No studio assets match this filter
             </h2>
             <button
               type="button"
@@ -224,7 +249,7 @@ export function AssetLibraryPage() {
 
                 <div className="mt-5 flex items-center gap-2 text-xs text-[#9D8BFF]">
                   <Info className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Demonstration Asset Entry · {selectedAsset.version}</span>
+                  <span>Studio Resource · {selectedAsset.version}</span>
                 </div>
 
                 <h2 className="mt-2 font-heading text-2xl font-semibold text-[#E9E9ED]">
@@ -264,27 +289,49 @@ export function AssetLibraryPage() {
                     <dd className="text-right text-xs text-[#E9E9ED]">{selectedAsset.license}</dd>
                   </div>
                   <div className="flex justify-between gap-4">
-                    <dt className="text-[#777B89]">Download Status</dt>
-                    <dd className="text-right text-xs font-medium text-[#E8B65D]">
+                    <dt className="text-[#777B89]">Availability</dt>
+                    <dd
+                      className={`text-right text-xs font-medium ${
+                        selectedAsset.downloadStatus === 'available'
+                          ? 'text-[#5FC99A]'
+                          : selectedAsset.downloadStatus === 'license_required'
+                            ? 'text-[#E8B65D]'
+                            : 'text-[#777B89]'
+                      }`}
+                    >
                       {formatDownloadStatus(selectedAsset.downloadStatus)}
                     </dd>
                   </div>
                 </dl>
 
                 <div className="mt-6 border-t border-white/10 pt-5">
-                  <button
-                    type="button"
-                    onClick={() => handleRequestDownload(selectedAsset)}
-                    aria-disabled="true"
-                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] border border-white/15 bg-[#1B1E29] px-4 py-2.5 text-xs font-semibold tracking-wider text-[#E9E9ED] transition-colors hover:border-[#E8B65D]/60"
-                  >
-                    <Lock className="h-3.5 w-3.5 text-[#E8B65D]" aria-hidden="true" />
-                    <span>DOWNLOAD DISABLED IN DEMO PREVIEW</span>
-                  </button>
-                  <p className="mt-2.5 text-xs leading-relaxed text-[#777B89]">
-                    Unauthorized distribution is disabled. Connect an approved asset storage bucket
-                    for verified downloads.
-                  </p>
+                  {selectedAsset.downloadStatus === 'available' ? (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadAsset(selectedAsset)}
+                      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-[#9D8BFF] px-4 py-2.5 text-xs font-semibold tracking-wider text-[#08090D] transition-colors hover:bg-[#b1a2ff]"
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      <span>DOWNLOAD RESOURCE PACKAGE</span>
+                    </button>
+                  ) : selectedAsset.downloadStatus === 'license_required' ? (
+                    <Link
+                      to="/contact"
+                      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] border border-[#9D8BFF]/50 bg-[#1B1E29] px-4 py-2.5 text-xs font-semibold tracking-wider text-[#E9E9ED] transition-colors hover:border-[#9D8BFF]"
+                    >
+                      <span>REQUEST COMMERCIAL LICENSE</span>
+                      <ArrowUpRight className="h-4 w-4 text-[#9D8BFF]" aria-hidden="true" />
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadAsset(selectedAsset)}
+                      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] border border-white/15 bg-[#1B1E29] px-4 py-2.5 text-xs font-semibold tracking-wider text-[#777B89]"
+                    >
+                      <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>INTERNAL STUDIO ARCHIVE</span>
+                    </button>
+                  )}
                 </div>
               </aside>
             )}

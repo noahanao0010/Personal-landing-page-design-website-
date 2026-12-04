@@ -1,33 +1,43 @@
-import React, { useState } from 'react';
-import { Trash2, Upload } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Loader2, Trash2, Upload } from 'lucide-react';
 import { AdminShell } from '../../components/layout/AdminShell';
 import { useStudio } from '../../context/StudioContext';
 import { assetInputSchema } from '../../lib/validation';
-import { studioRepo } from '../../services/studioRepository';
+import {
+  createAssetInFirestore,
+  deleteAssetInFirestore,
+  updateAssetInFirestore,
+} from '../../services/firestoreStudioService';
 import { AssetCategory, AssetDownloadStatus, DigitalAsset } from '../../types/studio';
 import { VisualArtwork } from '../../components/ui/VisualArtwork';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 
-const ALLOWED_DEMO_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'svg', 'glb', 'pdf', 'fig', 'zip'];
+const ALLOWED_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'svg', 'glb', 'pdf', 'fig', 'zip', 'json'];
 
 export function AdminAssetsPage() {
   const { db, pushToast } = useStudio();
   const [selectedAsset, setSelectedAsset] = useState<DigitalAsset | null>(db.assets[0] ?? null);
   const [deleteTarget, setDeleteTarget] = useState<DigitalAsset | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  // Local Demo Upload Form State
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<AssetCategory>('3D Models');
   const [fileType, setFileType] = useState('GLB');
   const [dimensions, setDimensions] = useState('12,000 tris');
-  const [fileSize, setFileSize] = useState('1.6 MB (Demo)');
+  const [fileSize, setFileSize] = useState('1.6 MB');
   const [compatibility, setCompatibility] = useState('Three.js, Blender');
   const [version, setVersion] = useState('v1.0');
-  const [license, setLicense] = useState('Demo Preview License — Non-Commercial');
-  const [downloadStatus, setDownloadStatus] =
-    useState<AssetDownloadStatus>('demo_preview_only');
+  const [license, setLicense] = useState('Ryt_Nao Studio License — Commercial & Editorial');
+  const [downloadStatus, setDownloadStatus] = useState<AssetDownloadStatus>('available');
+  const [downloadUrl, setDownloadUrl] = useState('');
   const [description, setDescription] = useState('');
   const [uploadError, setUploadError] = useState('');
+
+  useEffect(() => {
+    if (!selectedAsset && db.assets.length > 0) {
+      setSelectedAsset(db.assets[0]);
+    }
+  }, [db.assets, selectedAsset]);
 
   const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
     setUploadError('');
@@ -35,14 +45,14 @@ export function AdminAssetsPage() {
     if (!file) return;
 
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
-    if (!ALLOWED_DEMO_EXTENSIONS.includes(ext)) {
+    if (!ALLOWED_EXTENSIONS.includes(ext)) {
       setUploadError(
-        `Unsupported file extension ".${ext}". Allowed demo extensions: ${ALLOWED_DEMO_EXTENSIONS.join(', ')}.`,
+        `Unsupported extension ".${ext}". Allowed: ${ALLOWED_EXTENSIONS.join(', ')}.`,
       );
       return;
     }
-    if (file.size > 15 * 1024 * 1024) {
-      setUploadError('File exceeds the 15 MB local demo validation cap.');
+    if (file.size > 25 * 1024 * 1024) {
+      setUploadError('File exceeds the 25 MB metadata registration limit.');
       return;
     }
 
@@ -50,11 +60,12 @@ export function AdminAssetsPage() {
       setTitle(file.name.replace(/\.[^.]+$/, ''));
     }
     setFileType(ext.toUpperCase());
-    setFileSize(`${Math.max(1, Math.round(file.size / 1024))} KB (Local Demo)`);
+    setFileSize(`${Math.max(1, Math.round(file.size / 1024))} KB`);
   };
 
-  const handleCreateAsset = (e: React.FormEvent) => {
+  const handleCreateAsset = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setUploadError('');
 
     const parsed = assetInputSchema.safeParse({
@@ -67,6 +78,7 @@ export function AdminAssetsPage() {
       version,
       license,
       downloadStatus,
+      downloadUrl,
       description,
     });
 
@@ -75,43 +87,83 @@ export function AdminAssetsPage() {
       return;
     }
 
-    const created = studioRepo.createAsset({
-      ...parsed.data,
-      visualKind: category === '3D Models' ? 'orbital_rings' : 'wireframe_grid',
-    });
-    setSelectedAsset(created);
-    setTitle('');
-    setDescription('');
-    pushToast({
-      tone: 'success',
-      title: 'Demo asset registered',
-      description: `"${created.title}" added locally (no external cloud upload performed).`,
-    });
+    setSaving(true);
+    try {
+      const created = await createAssetInFirestore({
+        ...parsed.data,
+        downloadUrl: parsed.data.downloadUrl || undefined,
+        visualKind: category === '3D Models' ? 'orbital_rings' : 'wireframe_grid',
+      });
+      setSelectedAsset(created);
+      setTitle('');
+      setDownloadUrl('');
+      setDescription('');
+      pushToast({
+        tone: 'success',
+        title: 'Asset published to catalog',
+        description: `"${created.title}" synced to Cloud Firestore.`,
+      });
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Unable to register asset.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleUpdateSelected = (e: React.FormEvent) => {
+  const handleUpdateSelected = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedAsset) return;
-    studioRepo.updateAsset(selectedAsset.id, {
-      version: selectedAsset.version,
-      license: selectedAsset.license,
-      downloadStatus: selectedAsset.downloadStatus,
-      description: selectedAsset.description,
-    });
-    pushToast({ tone: 'success', title: 'Asset metadata updated' });
+    if (!selectedAsset || saving) return;
+    setSaving(true);
+    try {
+      await updateAssetInFirestore(selectedAsset.id, {
+        version: selectedAsset.version,
+        license: selectedAsset.license,
+        downloadStatus: selectedAsset.downloadStatus,
+        downloadUrl: selectedAsset.downloadUrl || undefined,
+        description: selectedAsset.description,
+      });
+      pushToast({ tone: 'success', title: 'Asset metadata updated' });
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Update failed',
+        description: err instanceof Error ? err.message : 'Could not update asset.',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget || saving) return;
+    setSaving(true);
+    try {
+      await deleteAssetInFirestore(deleteTarget);
+      if (selectedAsset?.id === deleteTarget.id) setSelectedAsset(null);
+      pushToast({ tone: 'info', title: 'Asset removed from catalog' });
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Delete failed',
+        description: err instanceof Error ? err.message : 'Could not delete asset.',
+      });
+    } finally {
+      setSaving(false);
+      setDeleteTarget(null);
+    }
   };
 
   return (
     <AdminShell title="Asset Manager">
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Local Demo Asset Uploader */}
+        {/* Asset Registration Form */}
         <section className="rounded-xl border border-white/10 bg-[#11131B] p-6 xl:col-span-5">
           <h2 className="font-heading text-base font-semibold text-[#E9E9ED]">
-            Register Demo Asset (Local Validation)
+            Register Studio Asset
           </h2>
           <p className="mt-1.5 text-xs leading-relaxed text-[#777B89]">
-            Validates file extensions and metadata locally. Binary files are never uploaded to
-            external storage in preview mode.
+            Inspect a local file for format and sizing, link an external package URL if desired,
+            and publish structured specifications to Cloud Firestore.
           </p>
 
           <form onSubmit={handleCreateAsset} className="mt-5 space-y-4">
@@ -126,14 +178,14 @@ export function AdminAssetsPage() {
 
             <div>
               <label
-                htmlFor="demo-file-picker"
+                htmlFor="asset-file-picker"
                 className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-white/20 bg-[#08090D] p-4 text-xs text-[#E9E9ED] hover:border-[#9D8BFF]"
               >
                 <Upload className="h-4 w-4 text-[#9D8BFF]" aria-hidden="true" />
-                <span>Validate local sample file (.glb, .png, .svg, .pdf...)</span>
+                <span>Inspect file metadata (.glb, .png, .svg, .pdf, .zip...)</span>
               </label>
               <input
-                id="demo-file-picker"
+                id="asset-file-picker"
                 type="file"
                 onChange={handleFilePick}
                 className="sr-only"
@@ -195,6 +247,36 @@ export function AdminAssetsPage() {
               </div>
             </div>
 
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="asset-status" className="block text-xs font-medium text-[#E9E9ED]">
+                  Distribution Status
+                </label>
+                <select
+                  id="asset-status"
+                  value={downloadStatus}
+                  onChange={(e) => setDownloadStatus(e.target.value as AssetDownloadStatus)}
+                  className="mt-1.5 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
+                >
+                  <option value="available">Direct Package Download</option>
+                  <option value="license_required">Commercial License Enquiry</option>
+                  <option value="internal_only">Internal Archive Only</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="asset-filetype" className="block text-xs font-medium text-[#E9E9ED]">
+                  Format
+                </label>
+                <input
+                  id="asset-filetype"
+                  type="text"
+                  value={fileType}
+                  onChange={(e) => setFileType(e.target.value)}
+                  className="mt-1.5 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
+                />
+              </div>
+            </div>
+
             <div>
               <label htmlFor="asset-license" className="block text-xs font-medium text-[#E9E9ED]">
                 License
@@ -204,6 +286,20 @@ export function AdminAssetsPage() {
                 type="text"
                 value={license}
                 onChange={(e) => setLicense(e.target.value)}
+                className="mt-1.5 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="asset-url" className="block text-xs font-medium text-[#E9E9ED]">
+                Package Download URL (Optional)
+              </label>
+              <input
+                id="asset-url"
+                type="url"
+                value={downloadUrl}
+                onChange={(e) => setDownloadUrl(e.target.value)}
+                placeholder="https://... (uses built-in spec/SVG generator if blank)"
                 className="mt-1.5 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-2 text-sm text-[#E9E9ED]"
               />
             </div>
@@ -223,9 +319,11 @@ export function AdminAssetsPage() {
 
             <button
               type="submit"
-              className="min-h-10 w-full rounded-lg bg-[#9D8BFF] px-4 py-2 text-xs font-semibold text-[#08090D] hover:bg-[#b1a2ff]"
+              disabled={saving}
+              className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#9D8BFF] px-4 py-2 text-xs font-semibold text-[#08090D] hover:bg-[#b1a2ff] disabled:opacity-60"
             >
-              Add to Asset Library
+              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+              <span>Add to Asset Library</span>
             </button>
           </form>
         </section>
@@ -277,7 +375,7 @@ export function AdminAssetsPage() {
           {selectedAsset && (
             <form
               onSubmit={handleUpdateSelected}
-              className="rounded-xl border border-white/10 bg-[#11131B] p-6 space-y-4"
+              className="space-y-4 rounded-xl border border-white/10 bg-[#11131B] p-6"
             >
               <div className="flex items-center justify-between">
                 <h3 className="font-heading text-base font-semibold text-[#E9E9ED]">
@@ -322,9 +420,9 @@ export function AdminAssetsPage() {
                     }
                     className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-1.5 text-sm text-[#E9E9ED]"
                   >
-                    <option value="demo_preview_only">Demo Preview Only</option>
-                    <option value="license_verification_required">License Verification Required</option>
-                    <option value="restricted_internal">Restricted Internal</option>
+                    <option value="available">Direct Package Download</option>
+                    <option value="license_required">License Required</option>
+                    <option value="internal_only">Internal Archive Only</option>
                   </select>
                 </div>
               </div>
@@ -342,11 +440,28 @@ export function AdminAssetsPage() {
                   className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-1.5 text-sm text-[#E9E9ED]"
                 />
               </div>
+              <div>
+                <label htmlFor="edit-asset-url" className="block text-xs text-[#777B89]">
+                  Download URL (Optional)
+                </label>
+                <input
+                  id="edit-asset-url"
+                  type="url"
+                  value={selectedAsset.downloadUrl ?? ''}
+                  onChange={(e) =>
+                    setSelectedAsset({ ...selectedAsset, downloadUrl: e.target.value })
+                  }
+                  placeholder="https://..."
+                  className="mt-1 min-h-10 w-full rounded-lg border border-white/12 bg-[#08090D] px-3 py-1.5 text-sm text-[#E9E9ED]"
+                />
+              </div>
               <button
                 type="submit"
-                className="min-h-10 rounded-lg bg-[#9D8BFF] px-4 py-2 text-xs font-semibold text-[#08090D]"
+                disabled={saving}
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#9D8BFF] px-4 py-2 text-xs font-semibold text-[#08090D] disabled:opacity-60"
               >
-                Save Metadata
+                {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                <span>Save Metadata</span>
               </button>
             </form>
           )}
@@ -355,21 +470,14 @@ export function AdminAssetsPage() {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Delete demo asset?"
+        title="Delete studio asset?"
         description={
           deleteTarget
-            ? `Remove "${deleteTarget.title}" from the local demonstration asset catalog?`
+            ? `Permanently remove "${deleteTarget.title}" from the Cloud Firestore asset catalog?`
             : ''
         }
         confirmLabel="Delete Asset"
-        onConfirm={() => {
-          if (deleteTarget) {
-            studioRepo.deleteAsset(deleteTarget.id);
-            if (selectedAsset?.id === deleteTarget.id) setSelectedAsset(null);
-            pushToast({ tone: 'info', title: 'Asset deleted' });
-          }
-          setDeleteTarget(null);
-        }}
+        onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
       />
     </AdminShell>

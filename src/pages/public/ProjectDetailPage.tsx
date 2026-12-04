@@ -70,12 +70,6 @@ export function ProjectDetailPage() {
             <span>{project.projectType}</span>
             <span aria-hidden="true">·</span>
             <span>{formatLifecycleStage(project.lifecycleStage)}</span>
-            {project.isDemo && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>Demonstration Case Study</span>
-              </>
-            )}
           </div>
           <h1 className="mt-4 font-display text-[38px] font-bold leading-[1.03] tracking-[-0.03em] text-[#E9E9ED] sm:text-[64px] [text-wrap:balance]">
             {project.title}
